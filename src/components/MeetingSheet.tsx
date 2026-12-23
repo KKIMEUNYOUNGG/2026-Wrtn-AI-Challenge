@@ -1,11 +1,12 @@
 "use client";
 
 import { FileUp } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { todayKST } from "@/lib/dates";
 import { MAX_TEXT } from "@/lib/limits";
 import { api } from "./api";
-import { readDocument } from "./document";
+import { readDocument, type PdfPages } from "./document";
+import PdfPictures from "./PdfPictures";
 import { Button, ErrorText, Field, inputClass, Sheet, useAction, useTeam } from "./ui";
 
 export default function MeetingSheet({ onClose }: { onClose: () => void }) {
@@ -15,24 +16,32 @@ export default function MeetingSheet({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState("");
   const [note, setNote] = useState("");
   const [reading, setReading] = useState(false);
+  const [pdf, setPdf] = useState<PdfPages | null>(null);
+  const [drawing, setDrawing] = useState(false);
   const { busy, error, run } = useAction();
+  useEffect(() => () => pdf?.close(), [pdf]);
 
   const readFile = (file: File) =>
     run(async () => {
       setNote("");
+      setPdf(null);
       setReading(true);
       try {
         const r = await readDocument(file);
         if (r.text.length > MAX_TEXT) {
+          r.pdf?.close();
           throw new Error(
             `파일의 글이 ${r.text.length.toLocaleString()}자라 너무 길어요. ${MAX_TEXT.toLocaleString()}자까지 넣을 수 있으니 필요한 부분만 복사해서 붙여 넣어 주세요.`,
           );
         }
         setText(r.text);
         if (/\.(pdf|md|markdown)$/i.test(file.name)) setKind("memo");
+        setPdf(r.pdf ?? null);
         setNote(
-          `${file.name}에서 글을 가져왔어요. 빠지거나 틀린 곳이 없는지 확인해 주세요.${
-            r.emptyPages ? ` 글자가 없는 ${r.emptyPages}쪽은 뺐어요.` : ""
+          !r.text
+            ? "글자로 된 내용이 없는 PDF예요. 아래에서 읽을 쪽을 골라 주세요."
+            : `${file.name}에서 글을 가져왔어요. 빠지거나 틀린 곳이 없는지 확인해 주세요.${
+            r.emptyPages ? ` 글자가 없는 ${r.emptyPages}쪽은 비워 뒀어요.` : ""
           }`,
         );
       } finally {
@@ -59,7 +68,7 @@ export default function MeetingSheet({ onClose }: { onClose: () => void }) {
         <div>
           <label
             className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-line px-5 font-semibold focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand ${
-              busy ? "pointer-events-none opacity-60" : "cursor-pointer"
+              busy || drawing ? "pointer-events-none opacity-60" : "cursor-pointer"
             }`}
           >
             <FileUp className="size-5" aria-hidden />
@@ -68,7 +77,7 @@ export default function MeetingSheet({ onClose }: { onClose: () => void }) {
               type="file"
               accept=".pdf,.txt,.md,.markdown,application/pdf,text/plain,text/markdown"
               className="sr-only"
-              disabled={busy}
+              disabled={busy || drawing}
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 e.target.value = "";
@@ -79,6 +88,15 @@ export default function MeetingSheet({ onClose }: { onClose: () => void }) {
           <p className="mt-1.5 text-sm text-sub">PDF, 텍스트(.txt), 마크다운(.md). 노션에서 내보낸 파일도 돼요.</p>
         </div>
         {note && <p className="font-medium" role="status">{note}</p>}
+        {pdf && (
+          <PdfPictures
+            key={note}
+            pdf={pdf}
+            disabled={busy}
+            onBusy={setDrawing}
+            onText={(more) => setText((t) => [t.trim(), more].filter(Boolean).join("\n\n").slice(0, MAX_TEXT))}
+          />
+        )}
         <Field
           label={kind === "kakao" ? "대화 내용" : "메모 내용"}
           hint={`${text.length.toLocaleString()} / ${MAX_TEXT.toLocaleString()}자. 팀원들도 원문을 볼 수 있어요. 과제와 관계없는 개인 이야기는 빼고 넣어 주세요.`}
@@ -100,7 +118,7 @@ export default function MeetingSheet({ onClose }: { onClose: () => void }) {
         <Button
           className="w-full"
           busy={busy && !reading}
-          disabled={reading || text.trim().length < 10 || !heldOn}
+          disabled={reading || drawing || text.trim().length < 10 || !heldOn}
           onClick={() =>
             run(async () => {
               const r = await api<{ found: number; dropped: number }>("meetings", "POST", { kind, heldOn, text });
