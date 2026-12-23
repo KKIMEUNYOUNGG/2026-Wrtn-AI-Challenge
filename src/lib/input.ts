@@ -62,6 +62,7 @@ export const patchTask = z.object({
   dueDate: date.nullable().optional(),
   assigneeIds: people.optional(),
   status: z.enum(["todo", "doing", "claimed", "confirmed"]).optional(),
+  percent: z.union([z.literal(0), z.literal(25), z.literal(50), z.literal(75), z.literal(100)]).optional(),
 });
 
 export const createMeeting = z.object({

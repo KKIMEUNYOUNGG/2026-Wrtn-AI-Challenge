@@ -22,6 +22,13 @@ export function taskMoveError(task: T, to: TaskStatus, meId: string, memberIds: 
   return null;
 }
 
+/** 진행도를 적을 수 있는지 검사한다. 진행도는 참고용이라 100%여도 할 일의 상태는 바뀌지 않는다. */
+export function percentError(task: Pick<Task, "assignee_ids" | "status">, meId: string): string | null {
+  if (!task.assignee_ids.includes(meId)) return "진행도는 담당자만 바꿀 수 있어요.";
+  if (task.status !== "doing") return "진행 중인 할 일에만 진행도를 적을 수 있어요.";
+  return null;
+}
+
 /**
  * 담당자를 바꿀 때의 새 상태. 진행 중에 사람을 더해도 진행 상태는 유지하지만,
  * 완료 표시는 새 담당자 모두의 것이 아니므로 다시 표시하게 한다.

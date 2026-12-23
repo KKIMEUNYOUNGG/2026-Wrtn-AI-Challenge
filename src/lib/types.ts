@@ -27,6 +27,8 @@ export type Task = {
   start_date: string | null;
   due_date: string | null;
   status: TaskStatus;
+  /** 담당자가 직접 적은 진행도. null은 아직 안 적음, undefined는 표에 칸이 없음(03_task_progress.sql 실행 전). */
+  percent?: number | null;
   confirmed_by: string | null;
   confirmed_at: string | null;
   created_at: string;

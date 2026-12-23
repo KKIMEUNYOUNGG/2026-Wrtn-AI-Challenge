@@ -19,10 +19,11 @@ export const loadTeam = async (id: string) =>
 export const loadMembers = async (teamId: string) =>
   ok(await db().from("members").select("id, name, role").eq("team_id", teamId).order("created_at")) as Member[];
 
-type TaskRow = Omit<Task, "assignee_ids" | "claimed_by"> & {
+type TaskRow = Omit<Task, "assignee_ids" | "claimed_by" | "percent"> & {
   assignee_id: string | null;
   co_assignee_ids?: string[];
   claimed_by?: string | null;
+  progress_percent?: number | null;
 };
 
 export async function loadTasks(teamId: string): Promise<Task[]> {
@@ -34,13 +35,15 @@ export async function loadTasks(teamId: string): Promise<Task[]> {
       .order("due_date", { nullsFirst: false })
       .order("created_at")
       .order("id");
-  let res = await read(`${TASK_COLS}, co_assignee_ids, claimed_by`);
-  // 02_co_assignees.sql을 아직 실행하지 않았어도 기존 기능은 그대로 쓸 수 있게 한다.
+  let res = await read(`${TASK_COLS}, co_assignee_ids, claimed_by, progress_percent`);
+  // 03_task_progress.sql이나 02_co_assignees.sql을 아직 실행하지 않았어도 기존 기능은 그대로 쓸 수 있게 한다.
+  if (res.error?.code === "42703") res = await read(`${TASK_COLS}, co_assignee_ids, claimed_by`);
   if (res.error?.code === "42703") res = await read(TASK_COLS);
-  return (ok(res) as unknown as TaskRow[]).map(({ assignee_id, co_assignee_ids, claimed_by, ...t }) => ({
+  return (ok(res) as unknown as TaskRow[]).map(({ assignee_id, co_assignee_ids, claimed_by, progress_percent, ...t }) => ({
     ...t,
     assignee_ids: [...new Set([assignee_id, ...(co_assignee_ids ?? [])])].filter((id): id is string => !!id),
     claimed_by: claimed_by ?? null,
+    percent: progress_percent,
   }));
 }
 

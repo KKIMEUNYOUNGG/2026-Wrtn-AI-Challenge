@@ -52,6 +52,9 @@ create table if not exists public.tasks (
 alter table public.tasks add column if not exists co_assignee_ids uuid[] not null default '{}';
 -- 완료를 표시한 사람. 팀원 전원이 담당일 때 이 사람은 완료를 확인할 수 없다.
 alter table public.tasks add column if not exists claimed_by uuid references public.members(id) on delete set null;
+-- 담당자가 직접 적는 참고용 진행도. 아직 적지 않았으면 비어 있다. 완료 여부와는 상관없다.
+alter table public.tasks add column if not exists progress_percent smallint
+  check (progress_percent in (0, 25, 50, 75, 100));
 
 create table if not exists public.meetings (
   id uuid primary key default gen_random_uuid(),

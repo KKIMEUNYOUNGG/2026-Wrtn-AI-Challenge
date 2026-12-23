@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, Plus, User, Users } from "lucide-react";
+import { ChevronDown, FileText, Plus, User, Users } from "lucide-react";
 import { useState } from "react";
 import { shortDate, todayKST } from "@/lib/dates";
 import { isTypedNotice } from "@/lib/notice";
@@ -101,7 +101,8 @@ function TaskCard({ task, onOpen }: { task: Task; onOpen: () => void }) {
   const canConfirm =
     task.status === "claimed" && !taskMoveError(task, "confirmed", state.me.id, state.members.map((m) => m.id));
   const late = !!task.due_date && task.due_date < todayKST() && (task.status === "todo" || task.status === "doing");
-  const patch = (data: { status?: TaskStatus; assigneeIds?: string[] }) =>
+  const showPercent = task.status === "doing" && task.percent !== undefined && (mine || task.percent !== null);
+  const patch = (data: { status?: TaskStatus; assigneeIds?: string[]; percent?: number }) =>
     run(async () => {
       try {
         await api(`tasks/${task.id}`, "PATCH", data);
@@ -153,7 +154,7 @@ function TaskCard({ task, onOpen }: { task: Task; onOpen: () => void }) {
               시작하기
             </Button>
           )}
-          {mine && task.status === "doing" && (
+          {mine && !showPercent && task.status === "doing" && (
             <Button small busy={busy} onClick={() => patch({ status: "claimed" })}>
               다 했어요
             </Button>
@@ -171,11 +172,97 @@ function TaskCard({ task, onOpen }: { task: Task; onOpen: () => void }) {
           )}
         </div>
       </div>
+      {showPercent && (
+        <TaskPercent task={task} mine={mine} busy={busy} onPick={(percent) => patch({ percent })}>
+          {mine && (
+            <Button small busy={busy} onClick={() => patch({ status: "claimed" })}>
+              다 했어요
+            </Button>
+          )}
+        </TaskPercent>
+      )}
       {error && (
         <div className="mt-3">
           <ErrorText>{error}</ErrorText>
         </div>
       )}
     </li>
+  );
+}
+
+const STEPS = [0, 25, 50, 75, 100];
+
+/** 담당자가 직접 적는 진행도. 다른 팀원은 보기만 하고, 아직 적지 않았으면 다른 팀원에게는 보이지 않는다. */
+function TaskPercent({
+  task,
+  mine,
+  busy,
+  onPick,
+  children,
+}: {
+  task: Task;
+  mine: boolean;
+  busy: boolean;
+  onPick: (percent: number) => void;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const value = task.percent ?? null;
+  const bar = (
+    <>
+      <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-line" aria-hidden>
+        <span className="block h-full rounded-full bg-brand transition-[width]" style={{ width: `${value ?? 0}%` }} />
+      </span>
+      <span className="shrink-0 text-sm font-medium tabular-nums text-sub">{value === null ? "진행도 적기" : `${value}%`}</span>
+    </>
+  );
+  return (
+    <div className="mt-1">
+      <div className="flex items-center gap-3">
+        {mine ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={`${task.title} 진행도 ${value === null ? "적기" : `${value}%, 바꾸기`}`}
+            onClick={() => setOpen(!open)}
+            className="flex min-h-10 min-w-0 flex-1 items-center gap-3"
+          >
+            {bar}
+            <ChevronDown className={`-ml-2 size-4 shrink-0 text-sub ${open ? "rotate-180" : ""}`} aria-hidden />
+          </button>
+        ) : (
+          <div
+            role="img"
+            aria-label={`${task.title} 진행도 ${value}%`}
+            className="flex min-h-6 min-w-0 flex-1 items-center gap-3"
+          >
+            {bar}
+          </div>
+        )}
+        {children}
+      </div>
+      {mine && open && (
+        <div className="mt-2 grid grid-cols-5 gap-1.5" role="group" aria-label="진행도 고르기">
+          {STEPS.map((n) => (
+            <button
+              key={n}
+              type="button"
+              disabled={busy}
+              aria-pressed={value === n}
+              onClick={() => {
+                setOpen(false);
+                if (n !== value) onPick(n);
+              }}
+              className={`min-h-10 rounded-lg border text-sm font-medium tabular-nums ${
+                value === n ? "border-brand bg-tint text-brand-deep" : "border-line"
+              }`}
+            >
+              {n}%
+            </button>
+          ))}
+        </div>
+      )}
+      {mine && value === 100 && <p className="mt-1 text-sm text-sub">다 했어요를 누르면 팀원이 확인할 수 있어요.</p>}
+    </div>
   );
 }

@@ -2,7 +2,7 @@ import { assertMembers, requireMe } from "@/lib/auth";
 import { db, ok } from "@/lib/db";
 import { ApiError, body, handle } from "@/lib/http";
 import { patchTask } from "@/lib/input";
-import { statusAfterReassign, taskMoveError } from "@/lib/rules";
+import { percentError, statusAfterReassign, taskMoveError } from "@/lib/rules";
 import { assigneeCols, loadMembers, loadTasks } from "@/lib/state";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -35,6 +35,8 @@ export const PATCH = (req: Request, ctx: Ctx) =>
       Object.assign(patch, assigneeCols(people, before));
       patch.status = statusAfterReassign(task.status, before, people);
       if (task.claimed_by) patch.claimed_by = null;
+      // 새 담당자가 이전 담당자의 진행도를 이어받지 않게 한다.
+      if (patch.status === "todo" && task.percent != null) patch.progress_percent = null;
     } else if (p.status !== undefined && p.status !== task.status) {
       const err = taskMoveError(task, p.status, me.id, members.map((m) => m.id));
       if (err) throw new ApiError(403, err);
@@ -44,6 +46,11 @@ export const PATCH = (req: Request, ctx: Ctx) =>
       patch.confirmed_at = done ? new Date().toISOString() : null;
       if (p.status === "claimed" && shared) patch.claimed_by = me.id;
       else if (!done && task.claimed_by) patch.claimed_by = null;
+    }
+    if (p.percent !== undefined) {
+      const err = percentError(task, me.id);
+      if (err) throw new ApiError(403, err);
+      patch.progress_percent = p.percent;
     }
     if (Object.keys(patch).length === 0) return { ok: true };
 

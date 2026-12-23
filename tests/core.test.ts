@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { dday, fitSchedule, isDate, todayKST } from "@/lib/dates";
 import { keepGrounded, keepQuoted, quoteExists } from "@/lib/evidence";
-import { recordConfirmError, statusAfterReassign, taskMoveError } from "@/lib/rules";
+import { recordConfirmError, statusAfterReassign, taskMoveError, percentError } from "@/lib/rules";
 import type { Evidence } from "@/lib/types";
 
 describe("원문 근거 검증", () => {
@@ -98,5 +98,17 @@ describe("함께 맡은 할 일", () => {
     expect(statusAfterReassign("doing", ["a"], ["a", "b"])).toBe("doing");
     expect(statusAfterReassign("claimed", ["a"], ["a", "b"])).toBe("doing");
     expect(statusAfterReassign("doing", ["a"], ["b"])).toBe("todo");
+  });
+});
+
+describe("진행도", () => {
+  const t = { assignee_ids: ["a", "b"], status: "doing" as const };
+  it("담당자라면 누구나 바꿀 수 있고 다른 팀원은 바꿀 수 없다", () => {
+    expect(percentError(t, "a")).toBeNull();
+    expect(percentError(t, "b")).toBeNull();
+    expect(percentError(t, "c")).not.toBeNull();
+  });
+  it("진행 중이 아니면 적을 수 없다", () => {
+    expect(percentError({ ...t, status: "claimed" }, "a")).not.toBeNull();
   });
 });

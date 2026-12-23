@@ -37,7 +37,7 @@ Next.js, TypeScript, Tailwind CSS, Supabase(PostgreSQL), Gemini API, Vercel
 
 ## 설치
 
-1. Supabase SQL Editor에서 `supabase/schema.sql`을 실행합니다. (예전 버전을 이미 쓰고 있다면 `supabase/02_co_assignees.sql`만 실행합니다.)
+1. Supabase SQL Editor에서 `supabase/schema.sql`을 실행합니다. (예전 버전을 이미 쓰고 있다면 `supabase/02_co_assignees.sql`과 `supabase/03_task_progress.sql`을 차례로 실행합니다.)
 2. 환경변수를 설정합니다. 항목은 `.env.example`에 있습니다. 필수는 `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `GEMINI_API_KEY`입니다.
 3. `npm install` 후 `npm run dev`
 
