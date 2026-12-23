@@ -1,8 +1,8 @@
 import type { Block } from "./types";
 
 export const DAYS = ["월", "화", "수", "목", "금", "토", "일"];
-const OPEN = 9 * 60;
-const CLOSE = 22 * 60;
+export const OPEN = 9 * 60;
+export const CLOSE = 22 * 60;
 
 export const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 export const toTime = (n: number) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
@@ -35,6 +35,31 @@ export function commonFree(all: Block[][], day: number, minMinutes: number): Spa
   return freeSpans(busy, minMinutes);
 }
 
+export type Slot = Span & { free: string[] };
+
+/** 하루를 비는 사람이 바뀌는 때마다 나눈다. 하루만 있는 일정도 그날이면 함께 본다. */
+export function daySlots(people: { name: string; blocks: Block[] }[], date: string): Slot[] {
+  const day = dayOf(date);
+  const busy = people.map((p) =>
+    p.blocks.filter((b) => (b.date ? b.date === date : b.day === day)).map((b) => ({ start: toMin(b.start), end: toMin(b.end) })),
+  );
+  const edges = [OPEN, CLOSE, ...busy.flat().flatMap((b) => [b.start, b.end])].filter((t) => t >= OPEN && t <= CLOSE);
+  const times = [...new Set(edges)].sort((a, b) => a - b);
+  const slots: Slot[] = [];
+  for (let i = 0; i + 1 < times.length; i++) {
+    const [start, end] = [times[i], times[i + 1]];
+    const free = people.filter((_, k) => !busy[k].some((b) => b.start < end && b.end > start)).map((p) => p.name);
+    const last = slots[slots.length - 1];
+    if (last && last.free.join("\n") === free.join("\n")) last.end = end;
+    else slots.push({ start, end, free });
+  }
+  return slots;
+}
+
+/** 오늘부터 7일의 날짜 */
+export const nextWeek = (today: string) =>
+  Array.from({ length: 7 }, (_, i) => new Date(Date.parse(`${today}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10));
+
 export type Suggestion = { date: string; start: string; end: string };
 
 /**
@@ -49,8 +74,7 @@ export function suggestMeetings(
   nowMinutes: number,
 ): Suggestion[] {
   const found: (Suggestion & { weekend: boolean })[] = [];
-  for (let i = 0; i < 7; i++) {
-    const date = new Date(Date.parse(`${today}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10);
+  for (const [i, date] of nextWeek(today).entries()) {
     const day = dayOf(date);
     const busy = [
       ...all.flat().filter((b) => (b.date ? b.date === date : b.day === day)).map((b) => ({ start: toMin(b.start), end: toMin(b.end) })),
@@ -68,4 +92,47 @@ export function suggestMeetings(
     .slice(0, 3)
     .sort((a, b) => a.date.localeCompare(b.date))
     .map(({ date, start, end }) => ({ date, start, end }));
+}
+
+export type NearSuggestion = Suggestion & { missing: string };
+
+/** 모두 비는 시간이 없을 때, 한 명만 빠지면 되는 시간을 3개까지 찾는다. 두 명 팀은 혼자 남으므로 찾지 않는다. */
+export function suggestWithoutOne(
+  people: { name: string; blocks: Block[] }[],
+  events: { on_date: string; start_time: string; end_time: string }[],
+  minutes: number,
+  today: string,
+  nowMinutes: number,
+): NearSuggestion[] {
+  if (people.length < 3) return [];
+  const byDate = new Map<string, NearSuggestion>();
+  for (const p of people) {
+    const others = people.filter((x) => x !== p).map((x) => x.blocks);
+    for (const s of suggestMeetings(others, events, minutes, today, nowMinutes)) {
+      const old = byDate.get(s.date);
+      if (!old || s.start < old.start) byDate.set(s.date, { ...s, missing: p.name });
+    }
+  }
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3);
+}
+
+/** 그 사람만 빼면 모두 비는 시간. 겹치는 구간은 하나로 합친다. */
+export function almostFree(slots: Slot[], names: string[], minMinutes: number): Span[] {
+  const spans = names.flatMap((n) => {
+    const list: Span[] = [];
+    for (const s of slots) {
+      if (!names.every((x) => x === n || s.free.includes(x))) continue;
+      const last = list[list.length - 1];
+      if (last && last.end === s.start) last.end = s.end;
+      else list.push({ start: s.start, end: s.end });
+    }
+    return list.filter((s) => s.end - s.start >= minMinutes);
+  });
+  const merged: Span[] = [];
+  for (const s of spans.sort((a, b) => a.start - b.start)) {
+    const last = merged[merged.length - 1];
+    if (last && s.start <= last.end) last.end = Math.max(last.end, s.end);
+    else merged.push({ ...s });
+  }
+  return merged;
 }

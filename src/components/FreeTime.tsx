@@ -3,8 +3,9 @@
 import { CalendarPlus } from "lucide-react";
 import { useState } from "react";
 import { minutesKST, shortDate, todayKST } from "@/lib/dates";
-import { commonFree, DAYS, suggestMeetings, toTime, type Suggestion } from "@/lib/schedule";
+import { commonFree, DAYS, suggestMeetings, suggestWithoutOne, toTime, type NearSuggestion, type Suggestion } from "@/lib/schedule";
 import { api } from "./api";
+import FreeGrid from "./FreeGrid";
 import TimetableSheet from "./TimetableSheet";
 import { Button, ErrorText, useAction, useTeam } from "./ui";
 
@@ -17,7 +18,9 @@ export default function FreeTime() {
   const mine = schedules.find((s) => s.member_id === me.id);
   const missing = members.filter((m) => !schedules.some((s) => s.member_id === m.id));
   const all = schedules.map((s) => s.blocks);
+  const people = schedules.map((s) => ({ name: members.find((m) => m.id === s.member_id)?.name ?? "", blocks: s.blocks }));
   const ideas = suggestMeetings(all, state.events, minutes, todayKST(), minutesKST());
+  const near = ideas.length > 0 ? [] : suggestWithoutOne(people, state.events, minutes, todayKST(), minutesKST());
 
   const add = (s: Suggestion) =>
     run(async () => {
@@ -54,7 +57,15 @@ export default function FreeTime() {
             {missing.length > 0 && ` 아직 안 넣은 팀원: ${missing.map((m) => m.name).join(", ")}`}
           </p>
 
-          <div className="mt-4 flex items-center justify-between">
+          <FreeGrid
+            people={people}
+            events={state.events}
+            ideas={ideas}
+            near={near}
+            minutes={minutes}
+          />
+
+          <div className="mt-5 flex items-center justify-between">
             <h3 className="font-bold">추천 회의 시간</h3>
             <select
               aria-label="회의 길이"
@@ -67,15 +78,20 @@ export default function FreeTime() {
               <option value={120}>2시간</option>
             </select>
           </div>
-          {ideas.length === 0 && <p className="py-3 text-sub">앞으로 7일 안에는 모두 비는 시간이 없어요. 회의 길이를 줄여 보세요.</p>}
+          {ideas.length === 0 && (
+            <p className="py-3 text-sub">
+              앞으로 7일 안에는 모두 비는 시간이 없어요. {near.length > 0 ? "대신 한 명만 빠지는 시간을 찾았어요." : "회의 길이를 줄여 보세요."}
+            </p>
+          )}
           <ul className="divide-y divide-line">
-            {ideas.map((s) => (
+            {[...ideas, ...near].map((s) => (
               <li key={s.date} className="flex items-center justify-between gap-3 py-2.5">
                 <span>
                   <span className="font-semibold">{shortDate(s.date)}</span>
                   <span className="ml-2 tabular-nums">
                     {s.start}~{s.end}
                   </span>
+                  {"missing" in s && <span className="block text-sm text-sub">{(s as NearSuggestion).missing}님만 안 돼요</span>}
                 </span>
                 <Button small kind="secondary" disabled={busy} onClick={() => add(s)}>
                   <CalendarPlus className="size-4" aria-hidden />
@@ -86,7 +102,8 @@ export default function FreeTime() {
           </ul>
           <ErrorText>{error}</ErrorText>
 
-          <h3 className="mb-1 mt-4 font-bold">요일별 모두 비는 시간</h3>
+          <details className="mt-3">
+            <summary className="cursor-pointer py-2 text-sm font-semibold text-sub">매주 모두 비는 시간 글로 보기</summary>
           <dl className="divide-y divide-line">
             {DAYS.map((d, i) => {
               const spans = commonFree(all, i, minutes);
@@ -108,7 +125,8 @@ export default function FreeTime() {
               );
             })}
           </dl>
-          <p className="mt-1 text-sm text-sub">오전 9시부터 밤 10시 사이에서 찾아요. 하루만 있는 일정은 추천 회의 시간에만 반영해요.</p>
+            <p className="mt-1 text-sm text-sub">오전 9시부터 밤 10시 사이에서 찾아요. 하루만 있는 일정은 여기에 넣지 않았어요.</p>
+          </details>
         </>
       )}
       {open && <TimetableSheet initial={mine?.blocks ?? null} onClose={() => setOpen(false)} />}

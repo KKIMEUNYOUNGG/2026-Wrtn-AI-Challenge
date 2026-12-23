@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commonFree, dayOf, isBlock, suggestMeetings } from "@/lib/schedule";
+import { almostFree, DAYS, suggestWithoutOne, commonFree, dayOf, isBlock, suggestMeetings, daySlots, toTime } from "@/lib/schedule";
 
 const b = (day: number, start: string, end: string) => ({ day, start, end, label: "" });
 
@@ -55,5 +55,52 @@ describe("하루만 있는 일정", () => {
     expect(commonFree(once, 0, 60)).toEqual([{ start: 540, end: 1320 }]);
     expect(suggestMeetings(once, [], 60, "2027-01-04", 0)[0]).toEqual({ date: "2027-01-04", start: "20:00", end: "21:00" });
     expect(suggestMeetings(once, [], 60, "2027-01-11", 0)[0]).toEqual({ date: "2027-01-11", start: "09:00", end: "10:00" });
+  });
+});
+
+describe("daySlots", () => {
+  const b = (day: number, start: string, end: string, date?: string) => ({ day, start, end, label: "", ...(date ? { date } : {}) });
+  const people = [
+    { name: "하늘", blocks: [b(3, "10:00", "12:00"), b(3, "19:00", "23:00", "2026-12-24")] },
+    { name: "도윤", blocks: [b(3, "11:00", "13:00"), b(3, "08:00", "09:30")] },
+  ];
+  it("비는 사람이 바뀔 때마다 나눈다", () => {
+    expect(daySlots(people, "2026-12-24").map((s) => [toTime(s.start), toTime(s.end), s.free.join()])).toEqual([
+      ["09:00", "09:30", "하늘"],
+      ["09:30", "10:00", "하늘,도윤"],
+      ["10:00", "11:00", "도윤"],
+      ["11:00", "12:00", ""],
+      ["12:00", "13:00", "하늘"],
+      ["13:00", "19:00", "하늘,도윤"],
+      ["19:00", "22:00", "도윤"],
+    ]);
+  });
+  it("하루만 있는 일정은 다른 주에 넣지 않는다", () => {
+    expect(daySlots(people, "2026-12-31").at(-1)).toMatchObject({ start: 13 * 60, end: 22 * 60 });
+  });
+});
+
+describe("한 명만 안 되는 시간", () => {
+  const all = (skip: string) => DAYS.map((_, day) => ({ day, start: "09:00", end: skip, label: "" }));
+  const people = [
+    { name: "하늘", blocks: [...all("15:00")] },
+    { name: "도윤", blocks: DAYS.map((_, day) => ({ day, start: "15:00", end: "22:00", label: "" })) },
+    { name: "서연", blocks: [] },
+  ];
+  it("모두 비는 시간이 없으면 빠지는 사람과 함께 알려 준다", () => {
+    expect(suggestMeetings(people.map((p) => p.blocks), [], 60, "2026-12-23", 0)).toEqual([]);
+    expect(suggestWithoutOne(people, [], 60, "2026-12-23", 0)[0]).toEqual({ date: "2026-12-23", start: "09:00", end: "10:00", missing: "하늘" });
+  });
+  it("두 명 팀에는 추천하지 않는다", () => {
+    expect(suggestWithoutOne(people.slice(0, 2), [], 60, "2026-12-23", 0)).toEqual([]);
+  });
+  it("회의 길이보다 짧은 시간은 빼고, 이어지는 시간은 합친다", () => {
+    const slots = [
+      { start: 540, end: 570, free: ["하늘", "서연"] },
+      { start: 570, end: 600, free: ["하늘", "도윤", "서연"] },
+      { start: 600, end: 700, free: ["서연"] },
+      { start: 700, end: 730, free: ["하늘", "도윤"] },
+    ];
+    expect(almostFree(slots, ["하늘", "도윤", "서연"], 60)).toEqual([{ start: 540, end: 600 }]);
   });
 });
