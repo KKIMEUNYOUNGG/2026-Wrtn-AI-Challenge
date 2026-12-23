@@ -38,7 +38,7 @@ export default function RecordCard({ record: r }: { record: ActivityRecord }) {
 
   const toTask = () =>
     run(async () => {
-      await api("tasks", "POST", { title: r.activity.slice(0, 80), assigneeId: r.member_id, recordId: r.id });
+      await api("tasks", "POST", { title: r.activity.slice(0, 80), assigneeIds: r.member_id ? [r.member_id] : [], recordId: r.id });
       await refresh();
       toast("할 일에 추가했어요.");
     });

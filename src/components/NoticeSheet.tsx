@@ -2,13 +2,14 @@
 
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
+import { shortDate, todayKST } from "@/lib/dates";
 import { findExisting, findOutdated } from "@/lib/dedupe";
 import { MAX_TEXT } from "@/lib/limits";
 import type { NoticeDraft, TeamState } from "@/lib/types";
 import { api } from "./api";
-import { Button, ErrorText, Field, inputClass, MemberSelect, Quote, Sheet, useAction, useTeam } from "./ui";
+import { AssigneePicker, Button, ErrorText, Field, inputClass, Quote, Sheet, useAction, useTeam } from "./ui";
 
-type DraftTask = NoticeDraft["tasks"][number] & { key: number; assigneeId: string | null };
+type DraftTask = NoticeDraft["tasks"][number] & { key: number; assigneeIds: string[] };
 type Skipped = { task: DraftTask; existing: string };
 
 export default function NoticeSheet({ onClose }: { onClose: () => void }) {
@@ -27,7 +28,7 @@ export default function NoticeSheet({ onClose }: { onClose: () => void }) {
       const add: DraftTask[] = [];
       const skip: Skipped[] = [];
       d.tasks.forEach((t, key) => {
-        const task = { ...t, key, assigneeId: null };
+        const task = { ...t, key, assigneeIds: [] };
         const existing = findExisting(t, current);
         if (existing) skip.push({ task, existing: existing.title });
         else add.push(task);
@@ -57,7 +58,7 @@ export default function NoticeSheet({ onClose }: { onClose: () => void }) {
           title: t.title,
           detail: t.detail,
           quote: t.quote,
-          assigneeId: t.assigneeId,
+          assigneeIds: t.assigneeIds,
           startDate: t.startDate || null,
           dueDate: t.dueDate || null,
         })),
@@ -100,6 +101,11 @@ export default function NoticeSheet({ onClose }: { onClose: () => void }) {
             onChange={(e) => setDraft({ ...draft, dueDate: e.target.value })}
           />
         </Field>
+        {draft.dueDate && draft.dueDate < todayKST() && (
+          <p role="alert" className="rounded-xl bg-danger/8 px-3.5 py-3 text-sm text-danger">
+            최종 마감일({shortDate(draft.dueDate)})이 이미 지났어요. 공지의 날짜가 맞는지 확인하고, 할 일의 마감일도 고쳐 주세요.
+          </p>
+        )}
 
         {draft.requirements.length > 0 && (
           <section>
@@ -141,12 +147,17 @@ export default function NoticeSheet({ onClose }: { onClose: () => void }) {
                 </div>
                 {t.detail && <p className="text-sm leading-relaxed text-sub">{t.detail}</p>}
                 <Quote>{t.quote}</Quote>
-                <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <MemberSelect
+                <div>
+                  <p className="mb-1.5 text-sm font-semibold">
+                    담당자 <span className="font-normal text-sub">여러 명을 고를 수 있어요</span>
+                  </p>
+                  <AssigneePicker
                     label={`${t.title} 담당자`}
-                    value={t.assigneeId}
-                    onChange={(assigneeId) => edit(t.key, { assigneeId })}
+                    value={t.assigneeIds}
+                    onChange={(assigneeIds) => edit(t.key, { assigneeIds })}
                   />
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-sm">
                   <input
                     type="date"
                     aria-label={`${t.title} 마감일`}

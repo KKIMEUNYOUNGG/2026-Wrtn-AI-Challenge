@@ -1,6 +1,6 @@
 "use client";
 
-import { LoaderCircle, X } from "lucide-react";
+import { Check, LoaderCircle, X } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { Progress, TaskStatus, TeamState } from "@/lib/types";
 import { messageOf } from "./api";
@@ -162,6 +162,50 @@ export function Empty({ title, children }: { title: string; children?: React.Rea
     </div>
   );
 }
+
+/** 담당자 고르기. 누를 때마다 더하거나 뺀다. 여러 명을 고르면 함께 맡는다. */
+export function AssigneePicker({
+  value,
+  onChange,
+  label,
+  disabled,
+}: {
+  value: string[];
+  onChange: (ids: string[]) => void;
+  label: string;
+  disabled?: boolean;
+}) {
+  const { state } = useTeam();
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+      {state.members.map((m) => {
+        const on = value.includes(m.id);
+        return (
+          <button
+            key={m.id}
+            type="button"
+            aria-pressed={on}
+            disabled={disabled}
+            onClick={() => onChange(on ? value.filter((id) => id !== m.id) : [...value, m.id])}
+            className={`inline-flex min-h-10 items-center gap-1 rounded-full border px-3.5 text-sm font-semibold disabled:opacity-60 ${
+              on ? "border-brand bg-brand text-white" : "border-line bg-white text-sub"
+            }`}
+          >
+            {on && <Check className="size-4" aria-hidden />}
+            {m.name}
+            {m.id === state.me.id && " (나)"}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export const namesOf = (state: TeamState, ids: string[]) =>
+  ids
+    .map((id) => state.members.find((m) => m.id === id)?.name)
+    .filter(Boolean)
+    .join(", ");
 
 export function MemberSelect({
   value,

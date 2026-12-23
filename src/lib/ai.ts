@@ -1,12 +1,11 @@
 import "server-only";
 import { z } from "zod";
 import { db, ok } from "./db";
+import { firstSuccess } from "./hedge";
 import { ApiError } from "./http";
 
 const DAILY_LIMIT = 60; // 팀당 하루 AI 사용 횟수
-// 한 모델을 기다리는 시간. 넘으면 다음 모델로 넘어간다. 긴 글은 조금 더 기다린다.
-const attemptMs = (length: number) => (length > 6000 ? 50_000 : 30_000);
-const TOTAL_MS = 75_000; // 이 시간이 지나면 새로 시도하지 않는다. (서버 제한 120초)
+const TIMEOUT_MS = 60_000; // 한 번의 시도를 기다리는 최대 시간
 
 class ProviderError extends Error {
   constructor(
@@ -25,12 +24,12 @@ const COMMON = `너는 대학생 팀 프로젝트 협업 서비스 '팀로그'�
 - 쉬운 한국어로 짧게 쓴다.
 - 설명 없이 JSON 객체 하나만 출력한다.`;
 
-async function post(url: string, headers: Record<string, string>, payload: unknown, inputLength: number) {
+async function post(url: string, headers: Record<string, string>, payload: unknown, signal: AbortSignal) {
   const res = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(attemptMs(inputLength)),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]),
   });
   const text = await res.text();
   if (!res.ok) throw new ProviderError(res.status, text);
@@ -39,7 +38,7 @@ async function post(url: string, headers: Record<string, string>, payload: unkno
 
 export type Image = { mime: string; data: string };
 
-async function callGemini(model: string, system: string, user: string, image: Image | undefined, schema: object, useSchema: boolean) {
+async function callGemini(model: string, system: string, user: string, image: Image | undefined, schema: object, useSchema: boolean, signal: AbortSignal) {
   const key = process.env.GEMINI_API_KEY!.trim();
   const base = process.env.GEMINI_BASE_URL?.trim() || "https://generativelanguage.googleapis.com/v1beta";
   const data = await post(
@@ -58,13 +57,13 @@ async function callGemini(model: string, system: string, user: string, image: Im
         ...(useSchema ? { responseJsonSchema: schema } : {}),
       },
     },
-    user.length,
+    signal,
   );
   const parts: { text?: string; thought?: boolean }[] = data.candidates?.[0]?.content?.parts ?? [];
   return parts.filter((p) => !p.thought).map((p) => p.text ?? "").join("");
 }
 
-async function callOpenAI(model: string, system: string, user: string, image: Image | undefined) {
+async function callOpenAI(model: string, system: string, user: string, image: Image | undefined, signal: AbortSignal) {
   const base = (process.env.OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1").replace(/\/$/, "");
   const data = await post(
     `${base}/chat/completions`,
@@ -85,7 +84,7 @@ async function callOpenAI(model: string, system: string, user: string, image: Im
       ],
       response_format: { type: "json_object" },
     },
-    user.length,
+    signal,
   );
   return (data.choices?.[0]?.message?.content ?? "") as string;
 }
@@ -150,7 +149,6 @@ export async function askAI<S extends z.ZodType, R>(opts: {
   const system = `${COMMON}\n\n${opts.instructions}\n\n출력 JSON 형식:\n${JSON.stringify(schema)}`;
   const started = Date.now();
   let limited = false;
-  let useSchema = true;
 
   const log = (model: string, success: boolean, c: Counts) =>
     db()
@@ -158,34 +156,39 @@ export async function askAI<S extends z.ZodType, R>(opts: {
       .insert({ team_id: opts.teamId, kind: opts.kind, ok: success, model, ms: Date.now() - started, ...c })
       .then((r) => ok(r));
 
-  const queue = [...models, models[0]]; // 모두 실패하면 첫 모델로 한 번 더
-  for (let i = 0; i < queue.length; ) {
-    if (Date.now() - started > TOTAL_MS) break;
-    const model = queue[i];
+  const attempt = (model: string, withSchema: boolean) => async (signal: AbortSignal) => {
+    const ask = (useSchema: boolean) =>
+      name === "openai"
+        ? callOpenAI(model, system, opts.input, opts.image, signal)
+        : callGemini(model, system, opts.input, opts.image, schema, useSchema, signal);
     try {
-      const text =
-        name === "openai"
-          ? await callOpenAI(model, system, opts.input, opts.image)
-          : await callGemini(model, system, opts.input, opts.image, schema, useSchema);
-      const out = opts.schema.parse(parseJson(text));
-      const { result, items, dropped } = opts.check(out);
-      await log(model, true, { items, dropped });
-      return result;
+      const text = await ask(withSchema).catch((e) => {
+        // 형식 지정을 지원하지 않는 모델이면 형식 지정 없이 한 번 더
+        if (withSchema && name === "gemini" && e instanceof ProviderError && e.status === 400) return ask(false);
+        throw e;
+      });
+      return { model, checked: opts.check(opts.schema.parse(parseJson(text))) };
     } catch (e) {
-      if (e instanceof ApiError) throw e;
-      console.error("ai attempt failed", model, e instanceof Error ? e.message : e);
-      if (e instanceof ProviderError) {
-        if (e.status === 401 || e.status === 403) {
-          throw new ApiError(502, "AI 키가 올바르지 않아요. 설정한 키를 확인해 주세요.");
-        }
-        if (e.status === 429) limited = true;
-        if (e.status === 400 && useSchema && name === "gemini") {
-          useSchema = false; // 형식 지정을 지원하지 않는 모델이면 같은 모델로 한 번 더
-          continue;
-        }
-      }
-      i++;
-      if (i === queue.length - 1) useSchema = false; // 마지막 시도는 형식 지정 없이 해 본다
+      if (!signal.aborted) console.error("ai attempt failed", model, e instanceof Error ? e.message : e);
+      if (e instanceof ProviderError && e.status === 429) limited = true;
+      throw e;
+    }
+  };
+
+  try {
+    const { model, checked } = await firstSuccess(
+      [...models.map((m) => attempt(m, true)), attempt(models[0], false)],
+      {
+        waitMs: 15_000 + Math.min(15_000, opts.input.length), // 긴 글은 조금 더 기다린다
+        fatal: (e) => e instanceof ProviderError && (e.status === 401 || e.status === 403),
+      },
+    );
+    await log(model, true, { items: checked.items, dropped: checked.dropped });
+    return checked.result;
+  } catch (e) {
+    if (e instanceof ApiError) throw e;
+    if (e instanceof ProviderError && (e.status === 401 || e.status === 403)) {
+      throw new ApiError(502, "AI 키가 올바르지 않아요. 설정한 키를 확인해 주세요.");
     }
   }
   await log(models[0], false, { items: 0, dropped: 0 });

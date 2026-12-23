@@ -18,6 +18,9 @@ export function db(): SupabaseClient {
 /** Supabase 응답에서 오류를 확인하고 데이터만 꺼낸다. */
 export function ok<T>(res: { data: T; error: { message: string; code?: string } | null }): NonNullable<T> {
   if (res.error) {
+    if (/co_assignee_ids|claimed_by/.test(res.error.message)) {
+      throw new ApiError(503, "담당자를 여러 명 지정하려면 supabase/02_co_assignees.sql을 먼저 실행해 주세요.");
+    }
     if (res.error.code === "22P02") throw new ApiError(404, "찾을 수 없는 항목이에요.");
     console.error("db error", res.error.code, res.error.message);
     if (res.error.code === "42P01" || res.error.code === "PGRST205") {

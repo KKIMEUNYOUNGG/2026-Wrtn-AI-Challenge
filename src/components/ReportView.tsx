@@ -171,7 +171,7 @@ function Submit({ c }: { c: ReportContent }) {
       </section>
       <section className="mt-10">
         <h2 className="text-lg font-bold">활동 근거</h2>
-        <p className="mt-1 text-sm text-sub">본인이 아닌 다른 팀원이 확인한 기록만 실었습니다.</p>
+        <p className="mt-1 text-sm text-sub">다른 팀원이 확인한 기록만 실었습니다. 팀원 전원이 함께 맡은 할 일은 완료를 표시하지 않은 팀원이 확인했습니다.</p>
         <ol className="mt-3">
           {c.evidence.map((e) => (
             <li key={e.ref} id={`ev-${e.ref}`} className="keep scroll-mt-28 border-t border-line py-3 text-sm target:bg-tint">

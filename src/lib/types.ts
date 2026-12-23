@@ -21,7 +21,9 @@ export type Task = {
   detail: string;
   quote: string;
   source: "notice" | "meeting" | "manual";
-  assignee_id: string | null;
+  /** 담당자. 여러 명이면 함께 맡은 것이다. */
+  assignee_ids: string[];
+  claimed_by: string | null;
   start_date: string | null;
   due_date: string | null;
   status: TaskStatus;

@@ -19,16 +19,36 @@ export const loadTeam = async (id: string) =>
 export const loadMembers = async (teamId: string) =>
   ok(await db().from("members").select("id, name, role").eq("team_id", teamId).order("created_at")) as Member[];
 
-export const loadTasks = async (teamId: string) =>
-  ok(
-    await db()
+type TaskRow = Omit<Task, "assignee_ids" | "claimed_by"> & {
+  assignee_id: string | null;
+  co_assignee_ids?: string[];
+  claimed_by?: string | null;
+};
+
+export async function loadTasks(teamId: string): Promise<Task[]> {
+  const read = (cols: string) =>
+    db()
       .from("tasks")
-      .select(TASK_COLS)
+      .select(cols)
       .eq("team_id", teamId)
       .order("due_date", { nullsFirst: false })
       .order("created_at")
-      .order("id"),
-  ) as Task[];
+      .order("id");
+  let res = await read(`${TASK_COLS}, co_assignee_ids, claimed_by`);
+  // 02_co_assignees.sql을 아직 실행하지 않았어도 기존 기능은 그대로 쓸 수 있게 한다.
+  if (res.error?.code === "42703") res = await read(TASK_COLS);
+  return (ok(res) as unknown as TaskRow[]).map(({ assignee_id, co_assignee_ids, claimed_by, ...t }) => ({
+    ...t,
+    assignee_ids: [...new Set([assignee_id, ...(co_assignee_ids ?? [])])].filter((id): id is string => !!id),
+    claimed_by: claimed_by ?? null,
+  }));
+}
+
+/** 담당자 목록을 표에 저장할 모양으로 바꾼다. 혼자면 새 칸을 건드리지 않는다. */
+export const assigneeCols = (ids: string[], before: string[] = []) => ({
+  assignee_id: ids[0] ?? null,
+  ...(ids.length > 1 || before.length > 1 ? { co_assignee_ids: ids.slice(1) } : {}),
+});
 
 export const loadMeetings = async (teamId: string) =>
   ok(

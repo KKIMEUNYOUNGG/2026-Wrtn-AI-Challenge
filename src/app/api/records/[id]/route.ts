@@ -1,4 +1,4 @@
-import { assertMember, requireMe } from "@/lib/auth";
+import { assertMembers, requireMe } from "@/lib/auth";
 import { db, ok } from "@/lib/db";
 import { ApiError, body, handle } from "@/lib/http";
 import { patchRecord } from "@/lib/input";
@@ -19,7 +19,7 @@ export const PATCH = (req: Request, ctx: { params: Promise<{ id: string }> }) =>
 
     const patch: Partial<ActivityRecord> = {};
     if (p.memberId !== undefined && p.memberId !== rec.member_id) {
-      await assertMember(me.team_id, p.memberId);
+      await assertMembers(me.team_id, p.memberId ? [p.memberId] : []);
       patch.member_id = p.memberId;
     }
     if (p.activity !== undefined && p.activity !== rec.activity) patch.activity = p.activity;

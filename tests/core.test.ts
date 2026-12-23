@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { dday, fitSchedule, isDate, todayKST } from "@/lib/dates";
 import { keepGrounded, keepQuoted, quoteExists } from "@/lib/evidence";
-import { recordConfirmError, taskMoveError } from "@/lib/rules";
+import { recordConfirmError, statusAfterReassign, taskMoveError } from "@/lib/rules";
 import type { Evidence } from "@/lib/types";
 
 describe("원문 근거 검증", () => {
@@ -64,17 +64,39 @@ describe("날짜", () => {
 });
 
 describe("확인 규칙", () => {
+  const team = ["a", "b", "c"];
   it("본인이 한 일은 본인이 확인할 수 없다", () => {
-    expect(taskMoveError({ assignee_id: "a", status: "claimed" }, "confirmed", "a")).toBeTruthy();
-    expect(taskMoveError({ assignee_id: "a", status: "claimed" }, "confirmed", "b")).toBeNull();
+    expect(taskMoveError({ assignee_ids: ["a"], claimed_by: null, status: "claimed" }, "confirmed", "a", team)).toBeTruthy();
+    expect(taskMoveError({ assignee_ids: ["a"], claimed_by: null, status: "claimed" }, "confirmed", "b", team)).toBeNull();
     expect(recordConfirmError({ member_id: "a" }, "a")).toBeTruthy();
     expect(recordConfirmError({ member_id: null }, "a")).toBeTruthy();
     expect(recordConfirmError({ member_id: "a" }, "b")).toBeNull();
   });
   it("완료 주장 없이 바로 확인할 수 없고, 남의 상태는 못 바꾼다", () => {
-    expect(taskMoveError({ assignee_id: "a", status: "doing" }, "confirmed", "b")).toBeTruthy();
-    expect(taskMoveError({ assignee_id: "a", status: "todo" }, "claimed", "b")).toBeTruthy();
-    expect(taskMoveError({ assignee_id: "a", status: "claimed" }, "doing", "b")).toBeNull();
-    expect(taskMoveError({ assignee_id: null, status: "todo" }, "doing", "a")).toBeTruthy();
+    expect(taskMoveError({ assignee_ids: ["a"], claimed_by: null, status: "doing" }, "confirmed", "b", team)).toBeTruthy();
+    expect(taskMoveError({ assignee_ids: ["a"], claimed_by: null, status: "todo" }, "claimed", "b", team)).toBeTruthy();
+    expect(taskMoveError({ assignee_ids: ["a"], claimed_by: null, status: "claimed" }, "doing", "b", team)).toBeNull();
+    expect(taskMoveError({ assignee_ids: [], claimed_by: null, status: "todo" }, "doing", "a", team)).toBeTruthy();
+  });
+});
+
+describe("함께 맡은 할 일", () => {
+  const task = (ids: string[], status: "todo" | "doing" | "claimed", by: string | null = null) => ({ assignee_ids: ids, status, claimed_by: by });
+  it("담당자 누구나 진행 상태를 바꾸고, 담당자가 아닌 팀원이 확인한다", () => {
+    expect(taskMoveError(task(["a", "b"], "doing"), "claimed", "b", ["a", "b", "c"])).toBeNull();
+    expect(taskMoveError(task(["a", "b"], "claimed", "a"), "confirmed", "b", ["a", "b", "c"])).toBeTruthy();
+    expect(taskMoveError(task(["a", "b"], "claimed", "a"), "confirmed", "c", ["a", "b", "c"])).toBeNull();
+  });
+  it("팀원 전원이 담당이면 완료를 표시하지 않은 사람이 확인한다", () => {
+    expect(taskMoveError(task(["a", "b"], "claimed", "a"), "confirmed", "a", ["a", "b"])).toBeTruthy();
+    expect(taskMoveError(task(["a", "b"], "claimed", "a"), "confirmed", "b", ["a", "b"])).toBeNull();
+  });
+  it("혼자뿐인 팀에서는 스스로 확인할 수 없다", () => {
+    expect(taskMoveError(task(["a"], "claimed", "a"), "confirmed", "a", ["a"])).toBeTruthy();
+  });
+  it("진행 중에 사람을 더해도 상태를 유지하고, 완료 표시는 다시 받는다", () => {
+    expect(statusAfterReassign("doing", ["a"], ["a", "b"])).toBe("doing");
+    expect(statusAfterReassign("claimed", ["a"], ["a", "b"])).toBe("doing");
+    expect(statusAfterReassign("doing", ["a"], ["b"])).toBe("todo");
   });
 });

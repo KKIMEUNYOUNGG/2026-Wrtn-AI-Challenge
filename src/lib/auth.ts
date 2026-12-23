@@ -55,8 +55,9 @@ export async function requireMe(): Promise<Me> {
   return rows[0].members;
 }
 
-export async function assertMember(teamId: string, memberId: string | null | undefined) {
-  if (!memberId) return;
-  const rows = ok(await db().from("members").select("id").eq("team_id", teamId).eq("id", memberId));
-  if (rows.length === 0) throw new ApiError(400, "우리 팀에 없는 팀원이에요.");
+export async function assertMembers(teamId: string, ids: string[]) {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return;
+  const rows = ok(await db().from("members").select("id").eq("team_id", teamId).in("id", unique));
+  if (rows.length !== unique.length) throw new ApiError(400, "우리 팀에 없는 팀원이에요.");
 }

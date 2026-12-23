@@ -3,11 +3,33 @@
 import { ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { shortDate, todayKST } from "@/lib/dates";
+import type { Meeting, Task, TeamEvent } from "@/lib/types";
 import { api } from "./api";
 import FreeTime from "./FreeTime";
-import { Button, ErrorText, Field, inputClass, Sheet, StatusChip, useAction, useTeam } from "./ui";
+import { Button, ErrorText, Field, inputClass, namesOf, Sheet, StatusChip, useAction, useTeam } from "./ui";
 
 const pad = (n: number) => String(n).padStart(2, "0");
+
+// 색만으로 구분하지 않도록 채움, 테두리, 취소선도 함께 다르게 한다.
+const KIND = {
+  final: { name: "최종 제출", look: "bg-brand text-white" },
+  meeting: { name: "회의", look: "border border-ink bg-white text-ink" },
+  task: { name: "할 일 마감", look: "bg-brand/18 text-brand-deep" },
+  done: { name: "끝난 할 일", look: "bg-line/70 text-sub line-through" },
+};
+
+type Bar = { kind: keyof typeof KIND; text: string };
+
+function barsOf(d: { final: boolean; tasks: Task[]; events: TeamEvent[]; meetings: Meeting[] }): Bar[] {
+  const tasks = d.tasks.map((t): Bar => ({ kind: t.status === "confirmed" ? "done" : "task", text: t.title }));
+  return [
+    ...(d.final ? [{ kind: "final", text: "제출" } as Bar] : []),
+    ...d.events.map((e): Bar => ({ kind: "meeting", text: e.title })),
+    ...d.meetings.map((m): Bar => ({ kind: "meeting", text: m.kind === "kakao" ? "카톡 기록" : "회의 메모" })),
+    ...tasks.filter((t) => t.kind === "task"),
+    ...tasks.filter((t) => t.kind === "done"),
+  ];
+}
 
 export default function CalendarTab() {
   const { state } = useTeam();
@@ -55,49 +77,54 @@ export default function CalendarTab() {
             <span key={w}>{w}</span>
           ))}
         </div>
-        <div className="grid grid-cols-7 gap-y-1">
+        <div className="grid grid-cols-7 border-t border-line">
           {Array.from({ length: blanks }, (_, i) => (
-            <span key={`b${i}`} />
+            <span key={`b${i}`} className="border-b border-line" />
           ))}
           {Array.from({ length: count }, (_, i) => {
             const date = `${month}-${pad(i + 1)}`;
-            const d = at(date);
-            const n = d.tasks.length;
-            const meet = d.events.length + d.meetings.length;
-            const label = [d.final && "최종 제출", n && `마감 ${n}개`, meet && `회의 ${meet}개`].filter(Boolean).join(", ");
+            const items = barsOf(at(date));
+            // 하나뿐이면 두 줄까지 보여 주고, 네 개부터는 두 개만 보이고 나머지는 개수로 적는다.
+            const shown = items.length > 3 ? items.slice(0, 2) : items;
             return (
               <button
                 key={date}
                 type="button"
                 onClick={() => setDay(date)}
                 aria-pressed={day === date}
-                aria-label={`${shortDate(date)}${date === today ? ", 오늘" : ""}${label ? `, ${label}` : ""}`}
-                className={`mx-0.5 flex min-h-14 flex-col items-center gap-1 rounded-xl pt-1.5 text-sm tabular-nums ${
-                  day === date ? "bg-tint font-bold text-brand-deep" : "hover:bg-soft"
+                aria-label={[shortDate(date), date === today && "오늘", ...items.map((x) => `${KIND[x.kind].name} ${x.text}`)]
+                  .filter(Boolean)
+                  .join(", ")}
+                className={`flex min-h-21 min-w-0 flex-col gap-0.5 border-b border-line px-0.5 pb-1 pt-1 text-sm tabular-nums ${
+                  day === date ? "bg-soft font-bold ring-2 ring-inset ring-brand" : "hover:bg-soft"
                 }`}
               >
-                <span className={date === today ? "grid size-6 place-items-center rounded-full bg-ink text-white" : "leading-6"}>
+                <span className={`mx-auto ${date === today ? "grid size-6 place-items-center rounded-full bg-ink font-bold text-white" : "leading-6"}`}>
                   {i + 1}
                 </span>
-                {d.final ? (
-                  <span className="rounded bg-brand px-1 text-[11px] font-bold leading-4 text-white">제출</span>
-                ) : (
-                  <span className="flex gap-1">
-                    {n > 0 && <span className="size-1.5 rounded-full bg-brand" />}
-                    {meet > 0 && <span className="size-1.5 rounded-full border border-brand" />}
+                {shown.map((x, k) => (
+                  <span
+                    key={k}
+                    className={`w-full break-all rounded px-1 text-left text-[11px] font-semibold leading-4 sm:text-xs sm:leading-[1.125rem] ${
+                      items.length === 1 ? "line-clamp-2" : "overflow-hidden whitespace-nowrap"
+                    } ${KIND[x.kind].look}`}
+                  >
+                    {x.text}
                   </span>
+                ))}
+                {items.length > shown.length && (
+                  <span className="w-full px-1 text-left text-[11px] font-semibold leading-4 text-sub">+{items.length - shown.length}개</span>
                 )}
               </button>
             );
           })}
         </div>
-        <p className="mt-2 flex justify-end gap-3 text-xs text-sub" aria-hidden>
-          <span className="flex items-center gap-1">
-            <span className="size-1.5 rounded-full bg-brand" /> 할 일 마감
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="size-1.5 rounded-full border border-brand" /> 회의
-          </span>
+        <p className="mt-3 flex flex-wrap justify-end gap-2 text-xs font-semibold" aria-hidden>
+          {Object.values(KIND).map((k) => (
+            <span key={k.name} className={`rounded px-1.5 py-0.5 ${k.look}`}>
+              {k.name}
+            </span>
+          ))}
         </p>
       </div>
 
@@ -126,7 +153,7 @@ export default function CalendarTab() {
               <span>
                 <span className="font-medium">{t.title}</span>
                 <span className="ml-2 text-sm text-sub">
-                  {state.members.find((p) => p.id === t.assignee_id)?.name ?? "담당자 없음"}
+                  {namesOf(state, t.assignee_ids) || "담당자 없음"}
                 </span>
               </span>
               <StatusChip status={t.status} />

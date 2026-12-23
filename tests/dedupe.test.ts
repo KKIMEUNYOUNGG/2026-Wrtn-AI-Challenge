@@ -4,7 +4,7 @@ import type { Task } from "@/lib/types";
 
 const task = (over: Partial<Task>): Task => ({
   id: "1", title: "보고서 작성", detail: "", quote: "A4 10쪽 이내, PDF 파일로 제출합니다.", source: "notice",
-  assignee_id: null, start_date: null, due_date: null, status: "todo", confirmed_by: null, confirmed_at: null, created_at: "", ...over,
+  assignee_ids: [], claimed_by: null, start_date: null, due_date: null, status: "todo", confirmed_by: null, confirmed_at: null, created_at: "", ...over,
 });
 
 describe("공지를 다시 분석할 때", () => {
@@ -18,7 +18,7 @@ describe("공지를 다시 분석할 때", () => {
   it("맡았거나 시작한 할 일, 직접 만든 할 일은 지울 후보에 넣지 않는다", () => {
     const list = [
       task({ id: "a" }),
-      task({ id: "b", assignee_id: "x" }),
+      task({ id: "b", assignee_ids: ["x"] }),
       task({ id: "c", status: "doing" }),
       task({ id: "d", source: "manual" }),
       task({ id: "e", quote: "발표 시간은 10분입니다." }),

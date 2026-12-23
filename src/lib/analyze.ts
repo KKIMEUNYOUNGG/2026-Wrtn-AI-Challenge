@@ -101,6 +101,7 @@ export function analyzeMeeting(
 - activities: 과제를 위해 누가 무엇을 했거나 하기로 했는지. 인사, 잡담, 단순 맞장구는 넣지 않는다.
   - speaker: 그 활동을 한 사람의 이름이나 별명을 자료에 적힌 그대로.
   - member: speaker가 팀원 목록의 누구인지 분명할 때만 목록의 이름을 그대로 쓴다. 분명하지 않으면 "".
+  - 여러 명이 함께 했거나 함께 하기로 한 일이면 사람마다 하나씩 따로 적고, activity는 "함께"를 넣어 모두 같은 문장으로 쓴다. "다 같이", "우리"처럼 누구인지 분명하지 않으면 말한 사람만 적는다.
   - activity: "~함", "~하기로 함"처럼 한 문장. 자료에 있는 사실만 쓴다.
   - date: 그 말을 한 날짜 YYYY-MM-DD. 자료에 날짜가 없으면 기준 날짜.
   - progress: 하겠다고만 했으면 planned, 하는 중이라고 했으면 doing, 끝냈다고 했으면 done. 다른 사람이 시킨 일은 본인이 받아들였을 때만 planned.
@@ -213,6 +214,7 @@ export function writeReport(
 - 팀원 문장에는 그 팀원의 기록만 쓴다.
 - progress가 planned인 일은 "하기로 함", doing은 "진행함"으로 쓰고, 끝냈다고 쓰지 않는다.
 - 같은 일의 예정 기록과 완료 기록이 모두 있으면 완료한 문장 하나로 합치고, refs에 두 번호를 모두 넣는다.
+- "공동 담당"이라고 적힌 일은 "함께"나 "공동으로"를 넣어 쓰고, 혼자 한 것처럼 쓰지 않는다. 누가 어느 부분을 했는지는 기록에 있을 때만 쓴다.
 - 기록에 없는 성과, 태도, 역량을 칭찬하거나 평가하지 않는다.
 - overview: 프로젝트가 어떻게 진행됐는지 시간 순서로 2~4문장. "~했습니다"체.
 - members: 기록이 있는 팀원마다 하나씩. id는 M1 같은 번호.
@@ -285,16 +287,16 @@ export function collectEvidence(
       confirmedBy: name(r.confirmed_by),
     })),
     ...tasks
-      .filter((t) => t.assignee_id && t.status === "confirmed")
-      .map((t) => ({
-        memberId: t.assignee_id!,
+      .filter((t) => t.status === "confirmed")
+      .flatMap((t) => t.assignee_ids.map((memberId) => ({
+        memberId,
         date: t.confirmed_at ? todayKST(new Date(t.confirmed_at)) : null,
-        activity: `할 일 '${t.title}' 완료`,
+        activity: `할 일 '${t.title}' 완료${t.assignee_ids.length > 1 ? ` (${t.assignee_ids.map(name).filter(Boolean).join(", ")} 공동 담당)` : ""}`,
         progress: "done" as const,
         quote: "",
         source: "할 일 완료 확인",
-        confirmedBy: name(t.confirmed_by),
-      })),
+        confirmedBy: name(t.confirmed_by) + (t.assignee_ids.includes(t.confirmed_by ?? "") ? "(공동 담당)" : ""),
+      }))),
   ];
   return list
     .filter((e) => members.some((m) => m.id === e.memberId))

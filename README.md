@@ -20,6 +20,7 @@ AI는 글을 읽고 구조화합니다. 그 결과를 프로그램이 다시 검
 
 - AI가 제시한 근거가 원문에 그대로 있는지 대조하고, 없으면 버립니다.
 - 보고서 문장마다 근거 번호를 요구하고, 근거가 없거나 다른 사람의 근거를 쓴 문장은 버립니다.
+- 할 일은 여러 명이 함께 맡을 수 있습니다. 담당자가 아닌 팀원이 완료를 확인하고, 팀원 전원이 담당이면 완료를 표시하지 않은 사람이 확인합니다.
 - 본인의 활동은 본인이 확인할 수 없습니다. 다른 팀원이 확인한 활동만 보고서에 들어갑니다.
 - 붙여 넣은 글 속의 AI 조작 지시는 분석할 자료로만 다룹니다.
 - 시간표는 AI가 글자를 읽고, 칸의 시작과 끝 시각은 프로그램이 사진의 화소를 재서 바로잡습니다.
@@ -34,7 +35,7 @@ Next.js, TypeScript, Tailwind CSS, Supabase(PostgreSQL), Gemini API, Vercel
 
 ## 설치
 
-1. Supabase SQL Editor에서 `supabase/schema.sql`을 실행합니다.
+1. Supabase SQL Editor에서 `supabase/schema.sql`을 실행합니다. (예전 버전을 이미 쓰고 있다면 `supabase/02_co_assignees.sql`만 실행합니다.)
 2. 환경변수를 설정합니다. 항목은 `.env.example`에 있습니다. 필수는 `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `GEMINI_API_KEY`입니다.
 3. `npm install` 후 `npm run dev`
 

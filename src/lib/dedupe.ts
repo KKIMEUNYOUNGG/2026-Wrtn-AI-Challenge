@@ -23,8 +23,8 @@ export const isSameTask = (a: Known, b: Known) =>
   normalize(a.title) === normalize(b.title) && normalize(a.quote) === normalize(b.quote);
 
 /** 공지에서 만들었고 아직 아무도 맡거나 시작하지 않은 할 일 */
-export const isUntouched = (t: Pick<Task, "source" | "status" | "assignee_id">) =>
-  t.source === "notice" && t.status === "todo" && !t.assignee_id;
+export const isUntouched = (t: Pick<Task, "source" | "status" | "assignee_ids">) =>
+  t.source === "notice" && t.status === "todo" && t.assignee_ids.length === 0;
 
 /** 새 공지에는 근거 문장이 더 이상 없는, 지워도 되는 옛 할 일 */
 export const findOutdated = (tasks: Task[], notice: string) =>

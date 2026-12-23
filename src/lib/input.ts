@@ -33,13 +33,15 @@ export const joinTeam = z.object({
 
 export const noticeText = z.object({ text: longText });
 
+const people = z.array(z.uuid()).max(12).transform((ids) => [...new Set(ids)]);
+
 const newTask = z.object({
   title: z.string().trim().min(1, "할 일 이름을 적어 주세요.").max(80, "할 일 이름은 80자까지 쓸 수 있어요."),
   detail: z.string().trim().max(300).default(""),
   quote: z.string().max(500).default(""),
   startDate: date.nullable().default(null),
   dueDate: date.nullable().default(null),
-  assigneeId: z.uuid().nullable().default(null),
+  assigneeIds: people.default([]),
 });
 
 export const saveNotice = z.object({
@@ -58,7 +60,7 @@ export const patchTask = z.object({
   detail: z.string().trim().max(300).optional(),
   startDate: date.nullable().optional(),
   dueDate: date.nullable().optional(),
-  assigneeId: z.uuid().nullable().optional(),
+  assigneeIds: people.optional(),
   status: z.enum(["todo", "doing", "claimed", "confirmed"]).optional(),
 });
 

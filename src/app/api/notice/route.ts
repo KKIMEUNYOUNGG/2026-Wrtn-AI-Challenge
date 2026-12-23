@@ -1,4 +1,4 @@
-import { assertMember, requireMe } from "@/lib/auth";
+import { assertMembers, requireMe } from "@/lib/auth";
 import { db, ok } from "@/lib/db";
 import { isSameTask } from "@/lib/dedupe";
 import { quoteExists } from "@/lib/evidence";
@@ -11,11 +11,13 @@ export const POST = (req: Request) =>
     const me = await requireMe();
     if (me.role !== "leader") throw new ApiError(403, "과제 공지는 팀장이 등록할 수 있어요.");
     const input = await body(req, saveNotice);
-    for (const id of new Set(input.tasks.map((t) => t.assigneeId))) await assertMember(me.team_id, id);
+    await assertMembers(me.team_id, input.tasks.flatMap((t) => t.assigneeIds));
 
     // 응답을 못 받고 다시 누른 경우처럼 똑같은 할 일은 두 번 넣지 않는다.
     const existing = await loadTasks(me.team_id);
     const fresh = input.tasks.filter((t) => !existing.some((e) => isSameTask(t, e)));
+    // 한 번에 넣는 줄들은 칸 구성이 같아야 해서, 함께 맡은 할 일이 하나라도 있으면 모두 맞춘다.
+    const shared = fresh.some((t) => t.assigneeIds.length > 1);
     if (fresh.length > 0) {
       ok(
         await db()
@@ -29,7 +31,8 @@ export const POST = (req: Request) =>
                 detail: t.detail,
                 quote: grounded ? t.quote : "",
                 source: grounded ? "notice" : "manual",
-                assignee_id: t.assigneeId,
+                assignee_id: t.assigneeIds[0] ?? null,
+                ...(shared ? { co_assignee_ids: t.assigneeIds.slice(1) } : {}),
                 start_date: t.startDate,
                 due_date: t.dueDate,
               };

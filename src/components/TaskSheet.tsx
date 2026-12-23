@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { shortDate } from "@/lib/dates";
+import { statusAfterReassign } from "@/lib/rules";
 import type { Task } from "@/lib/types";
 import { api } from "./api";
-import { Button, ErrorText, Field, inputClass, MemberSelect, Quote, Sheet, StatusChip, useAction, useTeam } from "./ui";
+import { AssigneePicker, Button, ErrorText, Field, inputClass, Quote, Sheet, STATUS, StatusChip, useAction, useTeam } from "./ui";
 
 /** 할 일 새로 만들기 · 고치기 */
 export default function TaskSheet({ task, onClose }: { task?: Task; onClose: () => void }) {
@@ -12,14 +13,17 @@ export default function TaskSheet({ task, onClose }: { task?: Task; onClose: () 
   const [title, setTitle] = useState(task?.title ?? "");
   const [detail, setDetail] = useState(task?.detail ?? "");
   const [due, setDue] = useState(task?.due_date ?? "");
-  const [assigneeId, setAssigneeId] = useState(task?.assignee_id ?? null);
+  const [assigneeIds, setAssigneeIds] = useState(task?.assignee_ids ?? []);
   const { busy, error, run } = useAction();
+  const changed =
+    !!task && (assigneeIds.length !== task.assignee_ids.length || assigneeIds.some((id) => !task.assignee_ids.includes(id)));
+  const nextStatus = task && changed ? statusAfterReassign(task.status, task.assignee_ids, assigneeIds) : null;
   const locked = task?.status === "confirmed";
   const who = (id: string | null) => state.members.find((m) => m.id === id)?.name ?? "";
 
   const save = () =>
     run(async () => {
-      const data = { title, detail, dueDate: due || null, assigneeId };
+      const data = { title, detail, dueDate: due || null, assigneeIds };
       if (task) await api(`tasks/${task.id}`, "PATCH", data);
       else await api("tasks", "POST", data);
       await refresh();
@@ -56,27 +60,27 @@ export default function TaskSheet({ task, onClose }: { task?: Task; onClose: () 
           />
         </Field>
         {task?.quote && <Quote label={task.source === "notice" ? "공지" : "대화"}>{task.quote}</Quote>}
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="마감일">
-            <input
-              type="date"
-              className={inputClass}
-              value={due}
-              disabled={locked}
-              onChange={(e) => setDue(e.target.value)}
-            />
-          </Field>
-          <div className="[&_select]:min-h-12 [&_select]:w-full">
-            <span className="mb-1.5 block text-sm font-semibold">담당자</span>
-            <MemberSelect label="담당자" value={assigneeId} onChange={setAssigneeId} disabled={locked} />
-          </div>
+        <div>
+          <p className="mb-1.5 text-sm font-semibold">
+            담당자 {!locked && <span className="font-normal text-sub">함께 하는 사람을 모두 고르세요</span>}
+          </p>
+          <AssigneePicker label="담당자" value={assigneeIds} onChange={setAssigneeIds} disabled={locked} />
         </div>
-        {task && !locked && task.status !== "todo" && assigneeId !== task.assignee_id && (
-          <p className="text-sm text-sub">담당자를 바꾸면 상태가 예정으로 돌아가요.</p>
+        <Field label="마감일">
+          <input
+            type="date"
+            className={inputClass}
+            value={due}
+            disabled={locked}
+            onChange={(e) => setDue(e.target.value)}
+          />
+        </Field>
+        {nextStatus && nextStatus !== task?.status && (
+          <p className="text-sm text-sub">담당자가 바뀌어서 저장하면 상태가 &lsquo;{STATUS[nextStatus]}&rsquo;으로 돌아가요.</p>
         )}
         <ErrorText>{error}</ErrorText>
         {locked ? (
-          task.assignee_id === state.me.id && (
+          task.assignee_ids.includes(state.me.id) && (
             <Button
               kind="secondary"
               className="w-full"

@@ -1,13 +1,14 @@
 "use client";
 
-import { FileText, Plus } from "lucide-react";
+import { FileText, Plus, User, Users } from "lucide-react";
 import { useState } from "react";
 import { shortDate, todayKST } from "@/lib/dates";
+import { taskMoveError } from "@/lib/rules";
 import type { Task, TaskStatus } from "@/lib/types";
 import { api } from "./api";
 import NoticeSheet from "./NoticeSheet";
 import TaskSheet from "./TaskSheet";
-import { Button, Empty, ErrorText, MemberSelect, Quote, StatusChip, useAction, useTeam } from "./ui";
+import { Button, Empty, ErrorText, namesOf, Quote, StatusChip, useAction, useTeam } from "./ui";
 
 export default function TasksTab() {
   const { state } = useTeam();
@@ -15,7 +16,7 @@ export default function TasksTab() {
   const [mineOnly, setMineOnly] = useState(false);
   const [sheet, setSheet] = useState<"notice" | "new" | string | null>(null);
   const leader = me.role === "leader";
-  const shown = mineOnly ? tasks.filter((t) => t.assignee_id === me.id) : tasks;
+  const shown = mineOnly ? tasks.filter((t) => t.assignee_ids.includes(me.id)) : tasks;
   const done = tasks.filter((t) => t.status === "confirmed").length;
   const opened = tasks.find((t) => t.id === sheet);
 
@@ -72,7 +73,7 @@ export default function TasksTab() {
 
       {shown.length === 0 ? (
         <Empty title={mineOnly ? "내가 맡은 할 일이 없어요" : "아직 할 일이 없어요"}>
-          {mineOnly && "전체 보기에서 담당자를 골라 맡을 수 있어요."}
+          {mineOnly && "전체 보기에서 맡을 일을 골라 보세요."}
         </Empty>
       ) : (
         <ul className="space-y-3">
@@ -92,9 +93,12 @@ export default function TasksTab() {
 function TaskCard({ task, onOpen }: { task: Task; onOpen: () => void }) {
   const { state, refresh } = useTeam();
   const { busy, error, run } = useAction();
-  const mine = task.assignee_id === state.me.id;
+  const mine = task.assignee_ids.includes(state.me.id);
+  const nobody = task.assignee_ids.length === 0;
+  const canConfirm =
+    task.status === "claimed" && !taskMoveError(task, "confirmed", state.me.id, state.members.map((m) => m.id));
   const late = !!task.due_date && task.due_date < todayKST() && (task.status === "todo" || task.status === "doing");
-  const patch = (data: { status?: TaskStatus; assigneeId?: string | null }) =>
+  const patch = (data: { status?: TaskStatus; assigneeIds?: string[] }) =>
     run(async () => {
       try {
         await api(`tasks/${task.id}`, "PATCH", data);
@@ -122,19 +126,22 @@ function TaskCard({ task, onOpen }: { task: Task; onOpen: () => void }) {
         </div>
       )}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        {task.status === "todo" || !task.assignee_id ? (
-          <MemberSelect
-            label={`${task.title} 담당자`}
-            value={task.assignee_id}
-            disabled={busy}
-            onChange={(assigneeId) => patch({ assigneeId })}
-          />
-        ) : (
-          <span className="text-sm font-medium">{state.members.find((m) => m.id === task.assignee_id)?.name}</span>
-        )}
-        <div className="flex gap-2">
-          {!task.assignee_id && (
-            <Button small busy={busy} onClick={() => patch({ assigneeId: state.me.id })}>
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`${task.title} 담당자: ${namesOf(state, task.assignee_ids) || "없음"}`}
+          className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg pr-2 text-left text-sm font-medium ${nobody ? "text-sub" : ""}`}
+        >
+          {task.assignee_ids.length > 1 ? (
+            <Users className="size-4 shrink-0 text-sub" aria-hidden />
+          ) : (
+            <User className="size-4 shrink-0 text-sub" aria-hidden />
+          )}
+          {namesOf(state, task.assignee_ids) || "담당자 고르기"}
+        </button>
+        <div className="ml-auto flex items-center gap-2">
+          {nobody && (
+            <Button small busy={busy} onClick={() => patch({ assigneeIds: [state.me.id] })}>
               내가 할게요
             </Button>
           )}
@@ -148,8 +155,8 @@ function TaskCard({ task, onOpen }: { task: Task; onOpen: () => void }) {
               다 했어요
             </Button>
           )}
-          {mine && task.status === "claimed" && <span className="text-sm text-sub">팀원 확인을 기다려요</span>}
-          {!mine && task.status === "claimed" && (
+          {mine && !canConfirm && task.status === "claimed" && <span className="text-sm text-sub">팀원 확인을 기다려요</span>}
+          {canConfirm && (
             <>
               <Button small kind="secondary" disabled={busy} onClick={() => patch({ status: "doing" })}>
                 아직이에요
