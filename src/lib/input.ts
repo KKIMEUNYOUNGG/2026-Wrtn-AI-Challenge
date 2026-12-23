@@ -101,3 +101,5 @@ export const createEvent = z.object({
   startTime: time.default(""),
   endTime: time.default(""),
 });
+
+export const reportForm = z.object({ form: z.string().trim().min(2, "양식의 항목을 적어 주세요.").max(3000, "양식은 3,000자까지 넣을 수 있어요.") });

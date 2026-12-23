@@ -5,6 +5,7 @@ import { fitSchedule, dateOrNull, todayKST } from "./dates";
 import { keepGrounded, keepQuoted } from "./evidence";
 import { MAX_TEXT } from "./limits";
 import { isTypedNotice, noticeBody } from "./notice";
+import { checkForm, formFacts } from "./report";
 import { isBlock } from "./schedule";
 import type { Block, Evidence, Member, NoticeDraft, Quoted, ReportContent, Task, Team } from "./types";
 
@@ -150,7 +151,7 @@ export function analyzeMeeting(
   - date: 그 말을 한 날짜 YYYY-MM-DD. 자료에 날짜가 없으면 기준 날짜.
   - progress: 하겠다고만 했으면 planned, 하는 중이라고 했으면 doing, 끝냈다고 했으면 done. 다른 사람이 시킨 일은 본인이 받아들였을 때만 planned.
   - 같은 일이 여러 번 나오면 진행 정도가 바뀐 때마다 따로 적는다.
-- "[N쪽 그림: AI가 옮긴 글]" 아래는 그림에 적힌 글이다. 순서도, 구조도, 사진 설명은 누가 일을 했다는 근거가 아니니, 이름과 한 일이 함께 적힌 것만 활동으로 넣는다. 이 표시 줄 자체는 근거로 쓰지 않는다.
+- "[N쪽 그림: AI가 옮긴 글]" 아래도 같은 자료다. "도윤: 녹취 정리함"처럼 누가 무엇을 했는지 적혀 있으면 본문과 똑같이 활동으로 넣는다. 이름 없이 일의 순서만 그린 그림이나 사진 설명은 활동이나 결정으로 넣지 않는다. 이 표시 줄 자체는 근거로 쓰지 않는다.
 - quote: 근거가 되는 말을 한 글자도 바꾸지 말고 그대로 복사한다. 여러 줄을 이어 붙이지 말고 한 사람의 한 메시지 안에서 고른다. 이름과 시각은 빼고 말한 내용만 넣는다.`,
     input: `팀원 목록: ${JSON.stringify(names)}\n\n${material(input.kind === "kakao" ? "카카오톡 대화" : "회의 메모", input.text)}`,
     check(out) {
@@ -264,7 +265,10 @@ export function writeReport(
 - overview: 프로젝트가 어떻게 진행됐는지 시간 순서로 2~4문장. "~했습니다"체.
 - members: 기록이 있는 팀원마다 하나씩. id는 M1 같은 번호.
   - role: 맡은 역할을 20자 안팎의 명사구로.
-  - highlights: 교수님께 제출할 활동 내역. 날짜 순서로 한 일마다 한 문장.
+  - highlights: 발표 자료의 표에 넣을 활동 내역. 날짜 순서로, "설문 문항 12개 제작", "카페 사장님 인터뷰 진행"처럼 짧은 명사구로 쓴다. 숫자와 결과물은 살린다.
+    - 하기로 했던 일을 끝낸 기록이 있으면 끝낸 내용만 쓰고, 예정이던 내용은 따로 쓰지 않는다.
+    - 아직 끝나지 않은 일은 끝을 "진행 중"이나 "하기로 함"으로 쓴다. 끝난 일과 한 문장에 섞지 않는다.
+    - "할 일 '가게 정하기' 완료"는 "가게 정하기"처럼 일 이름만 쓴다.
   - script: 본인이 발표 때 그대로 읽을 1~3문장. "저는 ~했습니다"체.`,
     input: `팀원: ${JSON.stringify(members.map((m) => ({ id: key(m.id), name: m.name })))}
 
@@ -302,6 +306,42 @@ ${material("확인된 활동 기록", JSON.stringify(facts, null, 1))}`,
           pendingRecords,
         },
       };
+    },
+  });
+}
+
+const formSchema = z.object({ items: z.array(z.object({ item: z.string(), sentences: z.array(sentence) })) });
+
+/** 교수님 양식의 항목마다 확인된 기록에서 쓸 내용을 찾아 채운다. */
+export function fillForm(teamId: string, c: ReportContent, form: string) {
+  const name = (id: string) => c.members.find((m) => m.id === id)?.name;
+  return askAI({
+    teamId,
+    kind: "form",
+    schema: formSchema,
+    instructions: `제출 양식의 항목을 팀 정보와 확인된 활동 기록만으로 채운다.
+- items: 양식에 있는 항목마다 하나씩, 양식의 순서대로. item은 양식에 적힌 항목 이름을 그대로 복사한다. 안내 문구는 항목이 아니다.
+- sentences: 그 항목에 쓸 문장. 모든 문장의 refs에 근거가 되는 번호를 넣는다. 활동 기록은 E로, 팀 정보는 T로 시작한다.
+- 기록에 없는 내용은 절대 만들지 않는다. 소감, 어려웠던 점, 배운 점처럼 기록에 없는 항목은 sentences를 []로 둔다.
+- 기여도, 비율, 점수, 평가를 적는 항목도 []로 둔다.
+- 팀원별로 적는 항목은 사람마다 "이름: 내용"으로 한 문장씩 쓰고, 그 사람의 기록만 근거로 쓴다.
+- progress가 planned인 일은 "하기로 함", doing은 "진행 중"으로 쓰고, 끝냈다고 쓰지 않는다. 하기로 했던 일을 끝냈으면 끝낸 내용만 쓴다.
+- "~함"체로 짧게 쓴다. 태도나 역량을 칭찬하지 않는다.`,
+    input: `${material("제출 양식", form)}
+
+${material("팀 정보", JSON.stringify(formFacts(c)))}
+
+${material(
+  "확인된 활동 기록",
+  JSON.stringify(
+    c.evidence.map((e) => ({ ref: e.ref, member: name(e.memberId), date: e.date, activity: e.activity, progress: e.progress, quote: e.quote })),
+    null,
+    1,
+  ),
+)}`,
+    check(out) {
+      const result = checkForm(form, out.items, c);
+      return { items: out.items.length, dropped: result.dropped, result };
     },
   });
 }

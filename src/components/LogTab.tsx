@@ -97,7 +97,7 @@ export default function LogTab() {
         <h2 className="text-lg font-bold">최종 보고서</h2>
         <p className="mt-1 leading-relaxed text-sub">
           {facts > 0
-            ? `팀원이 확인한 활동 ${facts}개로 만들어요. 확인되지 않은 내용은 넣지 않아요.`
+            ? `팀원이 확인한 활동 ${facts}개를 발표 자료나 교수님 양식에 옮겨 쓰기 좋게 정리해요.`
             : "팀원이 확인한 활동이 생기면 만들 수 있어요."}
         </p>
         <div className="mt-4 flex gap-2">

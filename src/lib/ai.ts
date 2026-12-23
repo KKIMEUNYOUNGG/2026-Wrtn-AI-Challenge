@@ -126,7 +126,7 @@ type Counts = { items: number; dropped: number };
  */
 export async function askAI<S extends z.ZodType, R>(opts: {
   teamId: string;
-  kind: "notice" | "meeting" | "report" | "timetable" | "capture";
+  kind: "notice" | "meeting" | "report" | "timetable" | "capture" | "form";
   schema: S;
   instructions: string;
   input: string;
