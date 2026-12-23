@@ -1,0 +1,81 @@
+@import "tailwindcss";
+@import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
+
+@theme {
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --color-ink: #14201b;
+  --color-sub: #5d6b65;
+  --color-line: #dfe6e2;
+  --color-soft: #f4f7f5;
+  --color-brand: #0a7a55;
+  --color-brand-deep: #075c40;
+  --color-tint: #e5f3ec;
+  --color-danger: #b3372b;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: #fff;
+    color: var(--color-ink);
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  button,
+  select,
+  summary {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+  dialog::backdrop {
+    background: rgb(20 32 27 / 0.45);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    animation: rise 0.18s ease-out;
+  }
+  @keyframes rise {
+    from {
+      transform: translateY(16px);
+      opacity: 0;
+    }
+  }
+}
+
+@media print {
+  @page {
+    margin: 18mm 16mm;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .keep {
+    break-inside: avoid;
+  }
+}
+
+/* 보고서를 열고 인쇄하면 뒤의 화면은 빼고 보고서만 인쇄한다 */
+@media print {
+  html[data-report="open"] body > :not(#report) {
+    display: none !important;
+  }
+}
+html[data-report="open"] body {
+  overflow: hidden;
+}
+@media print {
+  html[data-report="open"] body {
+    overflow: visible;
+  }
+}

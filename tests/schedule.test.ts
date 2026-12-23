@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { commonFree, dayOf, isBlock, suggestMeetings } from "@/lib/schedule";
+
+const b = (day: number, start: string, end: string) => ({ day, start, end, label: "" });
+
+describe("공통 가능 시간", () => {
+  it("여러 명의 겹치는 수업을 모두 뺀다", () => {
+    const a = [b(0, "09:00", "10:30"), b(0, "13:00", "15:00")];
+    const c = [b(0, "10:00", "12:00"), b(0, "14:00", "16:30"), b(1, "09:00", "22:00")];
+    expect(commonFree([a, c], 0, 60)).toEqual([
+      { start: 720, end: 780 },
+      { start: 990, end: 1320 },
+    ]);
+    expect(commonFree([a, c], 1, 60)).toEqual([]);
+  });
+  it("영업 시간 밖의 일정이 있어도 9시~22시만 계산한다", () => {
+    expect(commonFree([[b(2, "07:00", "09:30"), b(2, "21:30", "23:00")]], 2, 60)).toEqual([{ start: 570, end: 1290 }]);
+    expect(commonFree([[b(2, "22:30", "23:30")]], 2, 60)).toEqual([{ start: 540, end: 1320 }]);
+  });
+  it("요일은 월요일이 0이다", () => {
+    expect([dayOf("2026-12-21"), dayOf("2026-12-23"), dayOf("2026-12-27")]).toEqual([0, 2, 6]);
+  });
+  it("잘못된 시간을 거른다", () => {
+    expect(isBlock(b(0, "10:00", "09:00"))).toBe(false);
+    expect(isBlock(b(0, "25:00", "26:00"))).toBe(false);
+    expect(isBlock(b(7, "09:00", "10:00"))).toBe(false);
+  });
+});
+
+describe("회의 추천", () => {
+  // 2026-12-23은 수요일
+  it("지난 시간과 이미 잡힌 회의를 피하고 평일을 먼저 고른다", () => {
+    const got = suggestMeetings(
+      [[b(3, "09:00", "11:00")]],
+      [{ on_date: "2026-12-25", start_time: "09:00", end_time: "10:00" }],
+      60,
+      "2026-12-23",
+      14 * 60 + 10,
+    );
+    expect(got).toEqual([
+      { date: "2026-12-23", start: "15:00", end: "16:00" },
+      { date: "2026-12-24", start: "11:00", end: "12:00" },
+      { date: "2026-12-25", start: "10:00", end: "11:00" },
+    ]);
+  });
+  it("비는 시간이 없으면 추천하지 않는다", () => {
+    const full = Array.from({ length: 7 }, (_, d) => b(d, "09:00", "22:00"));
+    expect(suggestMeetings([full], [], 60, "2026-12-23", 0)).toEqual([]);
+  });
+});
