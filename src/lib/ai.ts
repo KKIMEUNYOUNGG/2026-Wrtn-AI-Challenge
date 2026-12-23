@@ -148,7 +148,8 @@ export async function askAI<S extends z.ZodType, R>(opts: {
   delete schema.$schema;
   const system = `${COMMON}\n\n${opts.instructions}\n\n출력 JSON 형식:\n${JSON.stringify(schema)}`;
   const started = Date.now();
-  let limited = false;
+  let failures = 0;
+  let limited = 0;
 
   const log = (model: string, success: boolean, c: Counts) =>
     db()
@@ -156,7 +157,9 @@ export async function askAI<S extends z.ZodType, R>(opts: {
       .insert({ team_id: opts.teamId, kind: opts.kind, ok: success, model, ms: Date.now() - started, ...c })
       .then((r) => ok(r));
 
-  const attempt = (model: string, withSchema: boolean) => async (signal: AbortSignal) => {
+  const attempt = (model: string, withSchema: boolean, delayMs = 0) => async (signal: AbortSignal) => {
+    if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
+    signal.throwIfAborted();
     const ask = (useSchema: boolean) =>
       name === "openai"
         ? callOpenAI(model, system, opts.input, opts.image, signal)
@@ -170,14 +173,20 @@ export async function askAI<S extends z.ZodType, R>(opts: {
       return { model, checked: opts.check(opts.schema.parse(parseJson(text))) };
     } catch (e) {
       if (!signal.aborted) console.error("ai attempt failed", model, e instanceof Error ? e.message : e);
-      if (e instanceof ProviderError && e.status === 429) limited = true;
+      failures++;
+      if (e instanceof ProviderError && e.status === 429) limited++;
       throw e;
     }
   };
 
   try {
     const { model, checked } = await firstSuccess(
-      [...models.map((m) => attempt(m, true)), attempt(models[0], false)],
+      [
+        ...models.map((m) => attempt(m, true)),
+        // 앞의 모델은 한도가 찼을 때가 많아서, 마지막 모델로 잠깐 쉬었다가 두 번 더 해 본다.
+        attempt(models[models.length - 1], true, 1500),
+        attempt(models[models.length - 1], false, 1500),
+      ],
       {
         waitMs: 15_000 + Math.min(15_000, opts.input.length), // 긴 글은 조금 더 기다린다
         fatal: (e) => e instanceof ProviderError && (e.status === 401 || e.status === 403),
@@ -192,9 +201,10 @@ export async function askAI<S extends z.ZodType, R>(opts: {
     }
   }
   await log(models[0], false, { items: 0, dropped: 0 });
+  const full = limited > 0 && limited === failures;
   throw new ApiError(
-    limited ? 429 : 502,
-    limited
+    full ? 429 : 502,
+    full
       ? "무료 AI 사용량이 잠시 찼어요. 1분 뒤에 다시 눌러 주세요."
       : "AI가 분석하지 못했어요. 입력한 내용은 그대로 있으니 다시 눌러 주세요.",
   );
