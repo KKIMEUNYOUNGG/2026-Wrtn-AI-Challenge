@@ -1,9 +1,11 @@
 "use client";
 
+import { FileUp } from "lucide-react";
 import { useState } from "react";
 import { todayKST } from "@/lib/dates";
 import { MAX_TEXT } from "@/lib/limits";
 import { api } from "./api";
+import { readDocument } from "./document";
 import { Button, ErrorText, Field, inputClass, Sheet, useAction, useTeam } from "./ui";
 
 export default function MeetingSheet({ onClose }: { onClose: () => void }) {
@@ -11,16 +13,31 @@ export default function MeetingSheet({ onClose }: { onClose: () => void }) {
   const [kind, setKind] = useState<"kakao" | "memo">("kakao");
   const [heldOn, setHeldOn] = useState(todayKST());
   const [text, setText] = useState("");
+  const [note, setNote] = useState("");
+  const [reading, setReading] = useState(false);
   const { busy, error, run } = useAction();
 
-  const readFile = (file: File | undefined) =>
-    file &&
+  const readFile = (file: File) =>
     run(async () => {
-      const content = await file.text();
-      if (content.length > MAX_TEXT) {
-        throw new Error("파일이 너무 길어요. 필요한 날짜의 대화만 복사해서 붙여 넣어 주세요.");
+      setNote("");
+      setReading(true);
+      try {
+        const r = await readDocument(file);
+        if (r.text.length > MAX_TEXT) {
+          throw new Error(
+            `파일의 글이 ${r.text.length.toLocaleString()}자라 너무 길어요. ${MAX_TEXT.toLocaleString()}자까지 넣을 수 있으니 필요한 부분만 복사해서 붙여 넣어 주세요.`,
+          );
+        }
+        setText(r.text);
+        if (/\.(pdf|md|markdown)$/i.test(file.name)) setKind("memo");
+        setNote(
+          `${file.name}에서 글을 가져왔어요. 빠지거나 틀린 곳이 없는지 확인해 주세요.${
+            r.emptyPages ? ` 글자가 없는 ${r.emptyPages}쪽은 뺐어요.` : ""
+          }`,
+        );
+      } finally {
+        setReading(false);
       }
-      setText(content);
     });
 
   return (
@@ -39,6 +56,29 @@ export default function MeetingSheet({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
+        <div>
+          <label
+            className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-line px-5 font-semibold focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand ${
+              busy ? "pointer-events-none opacity-60" : "cursor-pointer"
+            }`}
+          >
+            <FileUp className="size-5" aria-hidden />
+            {reading ? "파일을 읽고 있어요" : "파일에서 가져오기"}
+            <input
+              type="file"
+              accept=".pdf,.txt,.md,.markdown,application/pdf,text/plain,text/markdown"
+              className="sr-only"
+              disabled={busy}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void readFile(file);
+              }}
+            />
+          </label>
+          <p className="mt-1.5 text-sm text-sub">PDF, 텍스트(.txt), 마크다운(.md). 노션에서 내보낸 파일도 돼요.</p>
+        </div>
+        {note && <p className="font-medium" role="status">{note}</p>}
         <Field
           label={kind === "kakao" ? "대화 내용" : "메모 내용"}
           hint={`${text.length.toLocaleString()} / ${MAX_TEXT.toLocaleString()}자. 팀원들도 원문을 볼 수 있어요. 과제와 관계없는 개인 이야기는 빼고 넣어 주세요.`}
@@ -53,21 +93,14 @@ export default function MeetingSheet({ onClose }: { onClose: () => void }) {
             }
           />
         </Field>
-        <input
-          type="file"
-          accept=".txt,text/plain"
-          aria-label="텍스트 파일 고르기"
-          className="block w-full text-sm text-sub file:mr-3 file:min-h-10 file:rounded-xl file:border file:border-solid file:border-line file:bg-white file:px-3.5 file:font-semibold file:text-ink"
-          onChange={(e) => readFile(e.target.files?.[0])}
-        />
         <Field label="기준 날짜" hint="대화에 날짜가 없을 때 이 날짜로 기록해요.">
           <input type="date" className={inputClass} value={heldOn} onChange={(e) => setHeldOn(e.target.value)} />
         </Field>
         <ErrorText>{error}</ErrorText>
         <Button
           className="w-full"
-          busy={busy}
-          disabled={text.trim().length < 10 || !heldOn}
+          busy={busy && !reading}
+          disabled={reading || text.trim().length < 10 || !heldOn}
           onClick={() =>
             run(async () => {
               const r = await api<{ found: number; dropped: number }>("meetings", "POST", { kind, heldOn, text });
@@ -79,7 +112,7 @@ export default function MeetingSheet({ onClose }: { onClose: () => void }) {
             })
           }
         >
-          {busy ? "대화를 읽고 있어요. 최대 1분쯤 걸려요" : "활동 찾기"}
+          {busy && !reading ? "대화를 읽고 있어요. 최대 1분쯤 걸려요" : "활동 찾기"}
         </Button>
       </div>
     </Sheet>
