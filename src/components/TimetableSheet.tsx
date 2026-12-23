@@ -2,6 +2,7 @@
 
 import { ImageUp, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { measureGrid, mergeTimetable, type Grid } from "@/lib/grid";
 import { DAYS, isBlock } from "@/lib/schedule";
 import type { Block } from "@/lib/types";
 import { api } from "./api";
@@ -11,21 +12,27 @@ type Row = Block & { key: number };
 let nextKey = 1;
 const toRows = (blocks: Block[]): Row[] => blocks.map((b) => ({ ...b, key: nextKey++ }));
 
-/** 휴대폰 캡처를 보내기 좋은 크기로 줄인다. */
-async function shrink(file: File): Promise<{ mime: string; data: string }> {
+/** 휴대폰 캡처에서 칸의 위치를 재고, 보내기 좋은 크기로 줄인다. */
+async function prepare(file: File): Promise<{ image: { mime: string; data: string }; grid: Grid | null }> {
   const bitmap = await createImageBitmap(file).catch(() => {
     throw new Error("사진을 열지 못했어요. 캡처 화면(PNG, JPG)을 골라 주세요.");
   });
-  const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  const g = canvas.getContext("2d")!;
-  g.fillStyle = "#fff"; // 투명 배경이 검게 바뀌지 않도록
-  g.fillRect(0, 0, canvas.width, canvas.height);
-  g.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const draw = (limit: number) => {
+    const scale = Math.min(1, limit / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    const g = canvas.getContext("2d", { willReadFrequently: true })!;
+    g.fillStyle = "#fff"; // 투명 배경이 검게 바뀌지 않도록
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return { canvas, g };
+  };
+  const { canvas: full, g } = draw(4000);
+  const grid = measureGrid(g.getImageData(0, 0, full.width, full.height));
+  const data = draw(1800).canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
   bitmap.close();
-  return { mime: "image/jpeg", data: canvas.toDataURL("image/jpeg", 0.9).split(",")[1] };
+  return { image: { mime: "image/jpeg", data }, grid };
 }
 
 export default function TimetableSheet({ initial, onClose }: { initial: Block[] | null; onClose: () => void }) {
@@ -39,12 +46,22 @@ export default function TimetableSheet({ initial, onClose }: { initial: Block[] 
   const read = (file: File | undefined) =>
     file &&
     run(async () => {
-      const image = await shrink(file);
-      const r = await api<{ blocks: Block[]; dropped: number }>("schedule/analyze", "POST", image);
-      if (r.blocks.length === 0) throw new Error("시간표를 찾지 못했어요. 요일과 시각이 보이는 캡처를 골라 주세요.");
+      const { image, grid } = await prepare(file);
+      const ai = await api<{ firstHour: number; blocks: Block[]; dropped: number }>("schedule/analyze", "POST", image);
+      const r = mergeTimetable(ai, grid);
+      if (ai.blocks.length === 0 || r.blocks.length === 0) throw new Error("시간표를 찾지 못했어요. 요일과 시각이 보이는 캡처를 골라 주세요.");
       setPreview(URL.createObjectURL(file));
       setRows(toRows(r.blocks));
-      setNote(`${r.blocks.length}개를 읽었어요.${r.dropped ? ` 시간이 맞지 않는 ${r.dropped}개는 뺐어요.` : ""} 캡처와 같은지 확인해 주세요.`);
+      setNote(
+        [
+          `${r.blocks.length}개를 읽었어요.`,
+          !r.measured && ai.dropped > 0 && `시간이 맞지 않는 ${ai.dropped}개는 뺐어요.`,
+          r.cut && "아래쪽이 잘린 캡처예요. 마지막 일정이 끝나는 시각을 꼭 확인해 주세요.",
+          r.unsure ? "시각이 어긋났을 수 있으니 하나씩 확인해 주세요." : "캡처와 같은지 확인해 주세요.",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
     });
 
   const edit = (key: number, patch: Partial<Block>) =>

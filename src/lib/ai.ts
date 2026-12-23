@@ -4,7 +4,9 @@ import { db, ok } from "./db";
 import { ApiError } from "./http";
 
 const DAILY_LIMIT = 60; // 팀당 하루 AI 사용 횟수
-const TIMEOUT_MS = 55_000;
+// 한 모델을 기다리는 시간. 넘으면 다음 모델로 넘어간다. 긴 글은 조금 더 기다린다.
+const attemptMs = (length: number) => (length > 6000 ? 50_000 : 30_000);
+const TOTAL_MS = 75_000; // 이 시간이 지나면 새로 시도하지 않는다. (서버 제한 120초)
 
 class ProviderError extends Error {
   constructor(
@@ -23,12 +25,12 @@ const COMMON = `너는 대학생 팀 프로젝트 협업 서비스 '팀로그'�
 - 쉬운 한국어로 짧게 쓴다.
 - 설명 없이 JSON 객체 하나만 출력한다.`;
 
-async function post(url: string, headers: Record<string, string>, payload: unknown) {
+async function post(url: string, headers: Record<string, string>, payload: unknown, inputLength: number) {
   const res = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(attemptMs(inputLength)),
   });
   const text = await res.text();
   if (!res.ok) throw new ProviderError(res.status, text);
@@ -56,6 +58,7 @@ async function callGemini(model: string, system: string, user: string, image: Im
         ...(useSchema ? { responseJsonSchema: schema } : {}),
       },
     },
+    user.length,
   );
   const parts: { text?: string; thought?: boolean }[] = data.candidates?.[0]?.content?.parts ?? [];
   return parts.filter((p) => !p.thought).map((p) => p.text ?? "").join("");
@@ -82,6 +85,7 @@ async function callOpenAI(model: string, system: string, user: string, image: Im
       ],
       response_format: { type: "json_object" },
     },
+    user.length,
   );
   return (data.choices?.[0]?.message?.content ?? "") as string;
 }
@@ -156,7 +160,7 @@ export async function askAI<S extends z.ZodType, R>(opts: {
 
   const queue = [...models, models[0]]; // 모두 실패하면 첫 모델로 한 번 더
   for (let i = 0; i < queue.length; ) {
-    if (Date.now() - started > TIMEOUT_MS) break;
+    if (Date.now() - started > TOTAL_MS) break;
     const model = queue[i];
     try {
       const text =
@@ -181,6 +185,7 @@ export async function askAI<S extends z.ZodType, R>(opts: {
         }
       }
       i++;
+      if (i === queue.length - 1) useSchema = false; // 마지막 시도는 형식 지정 없이 해 본다
     }
   }
   await log(models[0], false, { items: 0, dropped: 0 });

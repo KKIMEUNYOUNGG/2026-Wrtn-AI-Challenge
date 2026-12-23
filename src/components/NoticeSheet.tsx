@@ -2,34 +2,53 @@
 
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
+import { findExisting, findOutdated } from "@/lib/dedupe";
 import { MAX_TEXT } from "@/lib/limits";
-import type { NoticeDraft } from "@/lib/types";
+import type { NoticeDraft, TeamState } from "@/lib/types";
 import { api } from "./api";
 import { Button, ErrorText, Field, inputClass, MemberSelect, Quote, Sheet, useAction, useTeam } from "./ui";
 
 type DraftTask = NoticeDraft["tasks"][number] & { key: number; assigneeId: string | null };
+type Skipped = { task: DraftTask; existing: string };
 
 export default function NoticeSheet({ onClose }: { onClose: () => void }) {
   const { state, refresh, toast } = useTeam();
   const [text, setText] = useState(state.team.notice_text);
   const [draft, setDraft] = useState<NoticeDraft | null>(null);
   const [tasks, setTasks] = useState<DraftTask[]>([]);
+  const [skipped, setSkipped] = useState<Skipped[]>([]);
+  const [removeIds, setRemoveIds] = useState<string[]>([]);
   const { busy, error, run } = useAction();
 
   const analyze = () =>
     run(async () => {
       const d = await api<NoticeDraft>("notice/analyze", "POST", { text });
+      const { tasks: current } = await api<TeamState>("state");
+      const add: DraftTask[] = [];
+      const skip: Skipped[] = [];
+      d.tasks.forEach((t, key) => {
+        const task = { ...t, key, assigneeId: null };
+        const existing = findExisting(t, current);
+        if (existing) skip.push({ task, existing: existing.title });
+        else add.push(task);
+      });
       setDraft(d);
-      setTasks(d.tasks.map((t, key) => ({ ...t, key, assigneeId: null })));
+      setTasks(add);
+      setSkipped(skip);
+      setRemoveIds([]);
+      await refresh();
     });
 
   const edit = (key: number, patch: Partial<DraftTask>) =>
     setTasks((list) => list.map((t) => (t.key === key ? { ...t, ...patch } : t)));
 
+  const outdated = draft ? findOutdated(state.tasks, text) : [];
+
   const save = () =>
     run(async () => {
       if (!draft) return;
-      await api("notice", "POST", {
+      const { added } = await api<{ added: number }>("notice", "POST", {
+        removeIds,
         text,
         summary: draft.summary,
         dueDate: draft.dueDate || null,
@@ -44,7 +63,7 @@ export default function NoticeSheet({ onClose }: { onClose: () => void }) {
         })),
       });
       await refresh();
-      toast(`할 일 ${tasks.length}개를 추가했어요.`);
+      toast(added > 0 ? `할 일 ${added}개를 추가했어요.` : "공지를 저장했어요.");
       onClose();
     });
 
@@ -97,8 +116,9 @@ export default function NoticeSheet({ onClose }: { onClose: () => void }) {
         )}
 
         <section>
-          <h3 className="font-bold">할 일 {tasks.length}개</h3>
-          <p className="mb-3 mt-0.5 text-sm text-sub">AI가 추천한 일정이에요. 고치거나 지운 뒤 추가하세요.</p>
+          <h3 className="font-bold">{skipped.length > 0 ? "새로 추가할 할 일" : "할 일"} {tasks.length}개</h3>
+          <p className="mb-3 mt-0.5 text-sm text-sub">{tasks.length > 0 ? "AI가 추천한 일정이에요. 고치거나 지운 뒤 추가하세요." : "새로 추가할 할 일이 없어요."}
+          </p>
           <ul className="space-y-3">
             {tasks.map((t) => (
               <li key={t.key} className="space-y-3 rounded-2xl border border-line p-4">
@@ -141,6 +161,56 @@ export default function NoticeSheet({ onClose }: { onClose: () => void }) {
           </ul>
         </section>
 
+        {skipped.length > 0 && (
+          <section>
+            <h3 className="font-bold">이미 있는 할 일 {skipped.length}개</h3>
+            <p className="mt-0.5 text-sm text-sub">담당자와 진행 상태를 그대로 두고, 다시 추가하지 않아요.</p>
+            <ul className="mt-2 divide-y divide-line border-y border-line">
+              {skipped.map(({ task, existing }) => (
+                <li key={task.key} className="flex items-center justify-between gap-3 py-2">
+                  <span className="min-w-0 text-sm">
+                    <span className="font-medium">{existing}</span>
+                    {existing !== task.title && <span className="block text-sub">새 분석: {task.title}</span>}
+                  </span>
+                  {existing !== task.title && (
+                    <Button
+                      kind="ghost"
+                      small
+                      className="shrink-0"
+                      onClick={() => {
+                        setTasks([...tasks, task]);
+                        setSkipped(skipped.filter((s) => s.task.key !== task.key));
+                      }}
+                    >
+                      따로 추가
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {outdated.length > 0 && (
+          <fieldset>
+            <legend className="font-bold">새 공지에 근거가 없는 할 일 {outdated.length}개</legend>
+            <p className="mt-0.5 text-sm text-sub">아무도 맡지 않은 할 일이에요. 지울 것만 고르세요.</p>
+            {outdated.map((t) => (
+              <label key={t.id} className="flex min-h-11 items-center gap-3">
+                <input
+                  type="checkbox"
+                  className="size-5 accent-brand"
+                  checked={removeIds.includes(t.id)}
+                  onChange={(e) =>
+                    setRemoveIds(e.target.checked ? [...removeIds, t.id] : removeIds.filter((id) => id !== t.id))
+                  }
+                />
+                {t.title}
+              </label>
+            ))}
+          </fieldset>
+        )}
+
         {draft.dropped > 0 && (
           <p className="text-sm text-sub">원문에서 근거를 찾지 못한 항목 {draft.dropped}개는 뺐어요.</p>
         )}
@@ -150,7 +220,9 @@ export default function NoticeSheet({ onClose }: { onClose: () => void }) {
             다시 분석
           </Button>
           <Button className="flex-1" busy={busy} onClick={save}>
-            {tasks.length > 0 ? `할 일 ${tasks.length}개 추가` : "공지만 저장"}
+            {[tasks.length > 0 && `할 일 ${tasks.length}개 추가`, removeIds.length > 0 && `${removeIds.length}개 지우기`]
+              .filter(Boolean)
+              .join(", ") || "공지만 저장"}
           </Button>
         </div>
       </div>

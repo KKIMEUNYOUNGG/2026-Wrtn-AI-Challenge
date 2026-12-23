@@ -1,7 +1,7 @@
 import type { Evidence, Sentence } from "./types";
 
 /** 띄어쓰기, 줄바꿈, 따옴표 모양 차이는 무시하고 비교한다. */
-function normalize(s: string): string {
+export function normalize(s: string): string {
   return s
     .normalize("NFKC")
     .replace(/[“”„‟"'‘’`]/g, "")

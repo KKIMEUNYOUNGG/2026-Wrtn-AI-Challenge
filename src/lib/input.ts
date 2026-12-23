@@ -48,6 +48,7 @@ export const saveNotice = z.object({
   dueDate: date.nullable(),
   requirements: z.array(quoted).max(20),
   tasks: z.array(newTask).max(20),
+  removeIds: z.array(z.uuid()).max(100).default([]),
 });
 
 export const createTask = newTask.extend({ recordId: z.uuid().optional() });
