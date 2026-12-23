@@ -79,7 +79,7 @@ export const patchRecord = z.object({
   state: z.enum(["pending", "confirmed", "rejected"]).optional(),
 });
 
-export const timetableImage = z.object({
+export const captureImage = z.object({
   mime: z.enum(["image/jpeg", "image/png", "image/webp"], "사진 파일만 넣을 수 있어요."),
   // Vercel이 받을 수 있는 크기(4.5MB) 안쪽으로 제한
   data: z.string().max(4_000_000, "사진이 너무 커요.").regex(/^[A-Za-z0-9+/]+=*$/, "사진을 읽지 못했어요."),
@@ -89,7 +89,7 @@ export const saveSchedule = z.object({
   blocks: z
     .array(
       z
-        .object({ day: z.number(), start: z.string(), end: z.string(), label: z.string().trim().max(40) })
+        .object({ day: z.number(), start: z.string(), end: z.string(), label: z.string().trim().max(40), date: date.optional() })
         .refine(isBlock, "끝나는 시간이 시작 시간보다 늦어야 해요."),
     )
     .max(80),

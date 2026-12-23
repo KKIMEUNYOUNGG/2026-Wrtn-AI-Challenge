@@ -9,6 +9,8 @@ import { Button, PROGRESS, useTeam } from "./ui";
 
 const label = (p: "planned" | "doing" | "done") => (p === "done" ? "완료" : PROGRESS[p]);
 
+const TYPED_NOTE = "과제 내용은 교수님의 공지 원문이 아니라 팀원이 직접 적은 것입니다.";
+
 function asText(c: ReportContent, mode: "submit" | "talk"): string {
   const s = (x: Sentence) => `${x.text} [${x.refs.join(", ")}]`;
   if (mode === "talk") {
@@ -18,7 +20,7 @@ function asText(c: ReportContent, mode: "submit" | "talk"): string {
   }
   return [
     `${c.teamName} 활동 보고서`,
-    c.summary,
+    c.typedNotice ? `${c.summary}\n(${TYPED_NOTE})` : c.summary,
     `진행 과정\n${c.overview.map(s).join("\n")}`,
     ...c.members.map(
       (m) =>
@@ -129,6 +131,7 @@ function Submit({ c }: { c: ReportContent }) {
   return (
     <>
       {c.summary && <p className="mt-6">{c.summary}</p>}
+      {c.typedNotice && <p className="mt-1 text-sm text-sub">{TYPED_NOTE}</p>}
       {c.overview.length > 0 && (
         <section className="mt-8">
           <h2 className="text-lg font-bold">진행 과정</h2>

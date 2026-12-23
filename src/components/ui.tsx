@@ -2,7 +2,9 @@
 
 import { Check, LoaderCircle, X } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import type { Progress, TaskStatus, TeamState } from "@/lib/types";
+import { quoteExists } from "@/lib/evidence";
+import { isTypedNotice } from "@/lib/notice";
+import type { Progress, Task, TaskStatus, TeamState } from "@/lib/types";
 import { messageOf } from "./api";
 
 type Ctx = {
@@ -152,6 +154,13 @@ export function Quote({ children, label = "원문" }: { children: string; label?
       {children}
     </blockquote>
   );
+}
+
+/** 할 일의 근거가 어디서 왔는지. 직접 적은 글이면 공지 원문과 구분한다. */
+export function TaskQuote({ task }: { task: Task }) {
+  const { team } = useTeam().state;
+  const typed = isTypedNotice(team.notice_text) && quoteExists(team.notice_text, task.quote);
+  return <Quote label={task.source !== "notice" ? "대화" : typed ? "직접 적은 내용" : "공지"}>{task.quote}</Quote>;
 }
 
 export function Empty({ title, children }: { title: string; children?: React.ReactNode }) {

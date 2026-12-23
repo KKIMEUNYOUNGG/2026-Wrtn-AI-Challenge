@@ -3,12 +3,13 @@
 import { FileText, Plus, User, Users } from "lucide-react";
 import { useState } from "react";
 import { shortDate, todayKST } from "@/lib/dates";
+import { isTypedNotice } from "@/lib/notice";
 import { taskMoveError } from "@/lib/rules";
 import type { Task, TaskStatus } from "@/lib/types";
 import { api } from "./api";
 import NoticeSheet from "./NoticeSheet";
 import TaskSheet from "./TaskSheet";
-import { Button, Empty, ErrorText, namesOf, Quote, StatusChip, useAction, useTeam } from "./ui";
+import { Button, Empty, ErrorText, namesOf, StatusChip, TaskQuote, useAction, useTeam } from "./ui";
 
 export default function TasksTab() {
   const { state } = useTeam();
@@ -35,7 +36,7 @@ export default function TasksTab() {
             {team.requirements.map((r, i) => (
               <li key={i} className="space-y-1.5 text-sm">
                 <p className="font-medium">{r.text}</p>
-                <p className="text-sub">원문: {r.quote}</p>
+                <p className="text-sub">{isTypedNotice(team.notice_text) ? "직접 적은 내용" : "원문"}: {r.quote}</p>
               </li>
             ))}
           </ul>
@@ -48,7 +49,7 @@ export default function TasksTab() {
       ) : leader ? (
         <div className="rounded-2xl bg-tint p-5">
           <p className="text-lg font-bold">과제 공지부터 넣어 볼까요?</p>
-          <p className="mt-1 leading-relaxed text-sub">공지를 붙여 넣으면 할 일과 추천 일정을 만들어 드려요.</p>
+          <p className="mt-1 leading-relaxed text-sub">공지를 붙여 넣거나, 캡처를 올리거나, 들은 내용을 직접 적으면 할 일과 추천 일정을 만들어 드려요.</p>
           <Button className="mt-4 w-full" onClick={() => setSheet("notice")}>
             <FileText className="size-5" aria-hidden />
             과제 공지 분석
@@ -61,9 +62,11 @@ export default function TasksTab() {
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm text-sub">{tasks.length > 0 && `${tasks.length}개 중 ${done}개 확인 완료`}</p>
         <div className="flex gap-2">
-          <Button kind="secondary" small aria-pressed={mineOnly} onClick={() => setMineOnly(!mineOnly)}>
-            {mineOnly ? "전체 보기" : "내 할 일만"}
-          </Button>
+          {tasks.length > 0 && (
+            <Button kind="secondary" small aria-pressed={mineOnly} onClick={() => setMineOnly(!mineOnly)}>
+              {mineOnly ? "전체 보기" : "내 할 일만"}
+            </Button>
+          )}
           <Button kind="secondary" small onClick={() => setSheet("new")}>
             <Plus className="size-4" aria-hidden />
             추가
@@ -122,7 +125,7 @@ function TaskCard({ task, onOpen }: { task: Task; onOpen: () => void }) {
       </button>
       {task.quote && (
         <div className="mt-2.5">
-          <Quote label={task.source === "notice" ? "공지" : "대화"}>{task.quote}</Quote>
+          <TaskQuote task={task} />
         </div>
       )}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">

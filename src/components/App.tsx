@@ -105,6 +105,17 @@ export default function App({ inviteCode }: { inviteCode: string }) {
         </header>
 
         <main className="px-5">
+          {tab !== "calendar" && state.members.length === 1 && state.tasks.length + state.records.length > 0 && (
+            <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-line p-4">
+              <p className="text-sm leading-relaxed">
+                <b className="block">지금은 혼자예요</b>
+                한 일은 다른 팀원이 확인해야 보고서에 들어가요.
+              </p>
+              <Button small className="shrink-0" onClick={() => setTeamOpen(true)}>
+                팀원 초대
+              </Button>
+            </div>
+          )}
           {tab === "calendar" && <CalendarTab />}
           {tab === "tasks" && <TasksTab />}
           {tab === "log" && <LogTab />}

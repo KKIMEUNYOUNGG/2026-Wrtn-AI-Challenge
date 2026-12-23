@@ -5,7 +5,7 @@ import { api } from "./api";
 import { Button, ErrorText, Field, inputClass, useAction } from "./ui";
 
 export default function Entry({ inviteCode, onDone }: { inviteCode: string; onDone: () => Promise<void> }) {
-  const [mode, setMode] = useState<"join" | "create">("join");
+  const [mode, setMode] = useState<"join" | "create">(inviteCode ? "join" : "create");
   const [code, setCode] = useState(inviteCode);
   const [teamName, setTeamName] = useState("");
   const [name, setName] = useState("");
@@ -27,11 +27,11 @@ export default function Entry({ inviteCode, onDone }: { inviteCode: string; onDo
       <h1 className="text-4xl font-extrabold tracking-tight text-brand">팀로그</h1>
       <p className="mt-3 text-xl font-semibold leading-snug">팀플은 함께, 기록은 자동으로.</p>
       <p className="mt-2 leading-relaxed text-sub">
-        과제 공지와 카톡 대화를 붙여 넣으면 할 일과 활동 기록을 정리해 드려요.
+        과제 공지와 카톡 대화를 넣으면 할 일과 활동 기록을 정리해 드려요.
       </p>
 
       <div className="mt-8 grid grid-cols-2 rounded-xl bg-soft p-1" role="group" aria-label="입장 방법">
-        {(["join", "create"] as const).map((m) => (
+        {(["create", "join"] as const).map((m) => (
           <button
             key={m}
             type="button"

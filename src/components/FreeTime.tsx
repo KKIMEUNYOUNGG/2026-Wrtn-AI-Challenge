@@ -32,7 +32,7 @@ export default function FreeTime() {
         <h2 className="text-lg font-bold">모두 비는 시간</h2>
         {mine && (
           <Button kind="secondary" small onClick={() => setOpen(true)}>
-            내 시간표 고치기
+            내 시간표·일정 고치기
           </Button>
         )}
       </div>
@@ -108,7 +108,7 @@ export default function FreeTime() {
               );
             })}
           </dl>
-          <p className="mt-1 text-sm text-sub">오전 9시부터 밤 10시 사이에서 찾아요.</p>
+          <p className="mt-1 text-sm text-sub">오전 9시부터 밤 10시 사이에서 찾아요. 하루만 있는 일정은 추천 회의 시간에만 반영해요.</p>
         </>
       )}
       {open && <TimetableSheet initial={mine?.blocks ?? null} onClose={() => setOpen(false)} />}

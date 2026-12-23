@@ -67,7 +67,8 @@ export type TeamEvent = {
 };
 
 /** 매주 반복되는 바쁜 시간. day는 월=0 ... 일=6 */
-export type Block = { day: number; start: string; end: string; label: string };
+/** date가 있으면 그날 하루만, 없으면 매주 그 요일에 있는 일정 */
+export type Block = { day: number; start: string; end: string; label: string; date?: string };
 export type Schedule = { member_id: string; blocks: Block[] };
 
 /** 보고서 문장에 붙는 근거. 보고서를 만든 시점의 내용을 그대로 보관한다. */
@@ -87,6 +88,8 @@ export type Sentence = { text: string; refs: string[] };
 export type ReportContent = {
   teamName: string;
   summary: string;
+  /** 과제 내용이 교수님의 원문이 아니라 팀원이 직접 적은 것인지 */
+  typedNotice?: boolean;
   dueDate: string | null;
   createdOn: string;
   overview: Sentence[];

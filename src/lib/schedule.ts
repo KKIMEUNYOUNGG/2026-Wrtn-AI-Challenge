@@ -29,8 +29,9 @@ export function freeSpans(busy: Span[], minMinutes: number, open = OPEN, close =
   return free.filter((f) => f.end - f.start >= minMinutes);
 }
 
+/** 매주 반복되는 일정만 보고 요일별로 모두 비는 시간을 구한다. */
 export function commonFree(all: Block[][], day: number, minMinutes: number): Span[] {
-  const busy = all.flat().filter((b) => b.day === day).map((b) => ({ start: toMin(b.start), end: toMin(b.end) }));
+  const busy = all.flat().filter((b) => !b.date && b.day === day).map((b) => ({ start: toMin(b.start), end: toMin(b.end) }));
   return freeSpans(busy, minMinutes);
 }
 
@@ -52,7 +53,7 @@ export function suggestMeetings(
     const date = new Date(Date.parse(`${today}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10);
     const day = dayOf(date);
     const busy = [
-      ...all.flat().filter((b) => b.day === day).map((b) => ({ start: toMin(b.start), end: toMin(b.end) })),
+      ...all.flat().filter((b) => (b.date ? b.date === date : b.day === day)).map((b) => ({ start: toMin(b.start), end: toMin(b.end) })),
       ...events
         .filter((e) => e.on_date === date && e.start_time)
         .map((e) => ({ start: toMin(e.start_time), end: e.end_time > e.start_time ? toMin(e.end_time) : toMin(e.start_time) + 60 })),

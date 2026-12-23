@@ -5,7 +5,7 @@ import { shortDate } from "@/lib/dates";
 import { statusAfterReassign } from "@/lib/rules";
 import type { Task } from "@/lib/types";
 import { api } from "./api";
-import { AssigneePicker, Button, ErrorText, Field, inputClass, Quote, Sheet, STATUS, StatusChip, useAction, useTeam } from "./ui";
+import { AssigneePicker, Button, ErrorText, Field, inputClass, Sheet, STATUS, StatusChip, TaskQuote, useAction, useTeam } from "./ui";
 
 /** 할 일 새로 만들기 · 고치기 */
 export default function TaskSheet({ task, onClose }: { task?: Task; onClose: () => void }) {
@@ -59,7 +59,7 @@ export default function TaskSheet({ task, onClose }: { task?: Task; onClose: () 
             onChange={(e) => setDetail(e.target.value)}
           />
         </Field>
-        {task?.quote && <Quote label={task.source === "notice" ? "공지" : "대화"}>{task.quote}</Quote>}
+        {task?.quote && <TaskQuote task={task} />}
         <div>
           <p className="mb-1.5 text-sm font-semibold">
             담당자 {!locked && <span className="font-normal text-sub">함께 하는 사람을 모두 고르세요</span>}

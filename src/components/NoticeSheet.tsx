@@ -5,16 +5,29 @@ import { useState } from "react";
 import { shortDate, todayKST } from "@/lib/dates";
 import { findExisting, findOutdated } from "@/lib/dedupe";
 import { MAX_TEXT } from "@/lib/limits";
+import { formToText, isTypedNotice, textToForm } from "@/lib/notice";
 import type { NoticeDraft, TeamState } from "@/lib/types";
 import { api } from "./api";
+import { NoticeCapture, NoticeFormFields } from "./NoticeInputs";
 import { AssigneePicker, Button, ErrorText, Field, inputClass, Quote, Sheet, useAction, useTeam } from "./ui";
+
+type Mode = "paste" | "capture" | "form";
+const MODES: [Mode, string][] = [
+  ["paste", "붙여 넣기"],
+  ["capture", "캡처"],
+  ["form", "직접 적기"],
+];
 
 type DraftTask = NoticeDraft["tasks"][number] & { key: number; assigneeIds: string[] };
 type Skipped = { task: DraftTask; existing: string };
 
 export default function NoticeSheet({ onClose }: { onClose: () => void }) {
   const { state, refresh, toast } = useTeam();
-  const [text, setText] = useState(state.team.notice_text);
+  const saved = state.team.notice_text;
+  const [mode, setMode] = useState<Mode>(isTypedNotice(saved) ? "form" : "paste");
+  const [pasted, setPasted] = useState(isTypedNotice(saved) ? "" : saved);
+  const [form, setForm] = useState(() => textToForm(saved));
+  const text = mode === "form" ? formToText(form) : pasted;
   const [draft, setDraft] = useState<NoticeDraft | null>(null);
   const [tasks, setTasks] = useState<DraftTask[]>([]);
   const [skipped, setSkipped] = useState<Skipped[]>([]);
@@ -33,7 +46,8 @@ export default function NoticeSheet({ onClose }: { onClose: () => void }) {
         if (existing) skip.push({ task, existing: existing.title });
         else add.push(task);
       });
-      setDraft(d);
+      // 직접 고른 제출일이 있으면 AI가 읽은 날짜보다 우선한다.
+      setDraft(mode === "form" && form.due ? { ...d, dueDate: form.due } : d);
       setTasks(add);
       setSkipped(skip);
       setRemoveIds([]);
@@ -69,31 +83,55 @@ export default function NoticeSheet({ onClose }: { onClose: () => void }) {
     });
 
   if (!draft) {
+    const ready = mode === "form" ? !!form.name.trim() && !!form.what.trim() : pasted.trim().length >= 10;
     return (
       <Sheet title="과제 공지 분석" onClose={onClose}>
         <div className="space-y-4">
-          <Field label="공지 내용" hint="교수님 공지를 통째로 복사해서 붙여 넣으세요.">
-            <textarea
-              className={`${inputClass} min-h-60 leading-relaxed`}
-              value={text}
-              maxLength={MAX_TEXT}
-              onChange={(e) => setText(e.target.value)}
-            />
-          </Field>
+          <div className="grid grid-cols-3 rounded-xl bg-soft p-1" role="group" aria-label="공지 넣는 방법">
+            {MODES.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={mode === id}
+                disabled={busy}
+                onClick={() => setMode(id)}
+                className={`min-h-11 rounded-lg text-sm font-semibold ${mode === id ? "bg-white text-ink shadow-sm" : "text-sub"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {mode === "paste" && (
+            <Field label="공지 내용" hint="교수님 공지를 통째로 복사해서 붙여 넣으세요.">
+              <textarea
+                className={`${inputClass} min-h-60 leading-relaxed`}
+                value={pasted}
+                maxLength={MAX_TEXT}
+                onChange={(e) => setPasted(e.target.value)}
+              />
+            </Field>
+          )}
+          {mode === "capture" && <NoticeCapture text={pasted} onText={setPasted} />}
+          {mode === "form" && <NoticeFormFields form={form} onChange={setForm} />}
+
           <ErrorText>{error}</ErrorText>
-          <Button className="w-full" busy={busy} disabled={text.trim().length < 10} onClick={analyze}>
-            {busy ? "공지를 읽고 있어요. 최대 1분쯤 걸려요" : "할 일 뽑기"}
-          </Button>
+          {(mode !== "capture" || pasted.trim() !== "") && (
+            <Button className="w-full" busy={busy} disabled={!ready || text.length > MAX_TEXT} onClick={analyze}>
+              {busy ? "내용을 읽고 있어요. 최대 1분쯤 걸려요" : "할 일 뽑기"}
+            </Button>
+          )}
         </div>
       </Sheet>
     );
   }
 
+  const quoteLabel = mode === "form" ? "직접 적은 내용" : "원문";
   return (
     <Sheet title="분석 결과 확인" onClose={onClose}>
       <div className="space-y-6">
         <p className="leading-relaxed">{draft.summary}</p>
-        <Field label="최종 마감일" hint={draft.dueDate ? undefined : "공지에서 마감일을 찾지 못했어요. 직접 골라 주세요."}>
+        <Field label="최종 마감일" hint={draft.dueDate ? undefined : "마감일을 찾지 못했어요. 직접 골라 주세요."}>
           <input
             type="date"
             className={inputClass}
@@ -114,7 +152,7 @@ export default function NoticeSheet({ onClose }: { onClose: () => void }) {
               {draft.requirements.map((r, i) => (
                 <li key={i} className="space-y-1.5">
                   <p>{r.text}</p>
-                  <Quote>{r.quote}</Quote>
+                  <Quote label={quoteLabel}>{r.quote}</Quote>
                 </li>
               ))}
             </ul>
@@ -146,7 +184,7 @@ export default function NoticeSheet({ onClose }: { onClose: () => void }) {
                   </button>
                 </div>
                 {t.detail && <p className="text-sm leading-relaxed text-sub">{t.detail}</p>}
-                <Quote>{t.quote}</Quote>
+                <Quote label={quoteLabel}>{t.quote}</Quote>
                 <div>
                   <p className="mb-1.5 text-sm font-semibold">
                     담당자 <span className="font-normal text-sub">여러 명을 고를 수 있어요</span>
@@ -223,7 +261,7 @@ export default function NoticeSheet({ onClose }: { onClose: () => void }) {
         )}
 
         {draft.dropped > 0 && (
-          <p className="text-sm text-sub">원문에서 근거를 찾지 못한 항목 {draft.dropped}개는 뺐어요.</p>
+          <p className="text-sm text-sub">{mode === "form" ? "적은 내용" : "원문"}에서 근거를 찾지 못한 항목 {draft.dropped}개는 뺐어요.</p>
         )}
         <ErrorText>{error}</ErrorText>
         <div className="flex gap-2">

@@ -48,3 +48,12 @@ describe("회의 추천", () => {
     expect(suggestMeetings([full], [], 60, "2026-12-23", 0)).toEqual([]);
   });
 });
+
+describe("하루만 있는 일정", () => {
+  it("그날의 추천에서만 빼고 요일별 계산에는 넣지 않는다", () => {
+    const once = [[{ day: 0, date: "2027-01-04", start: "09:00", end: "20:00", label: "" }]];
+    expect(commonFree(once, 0, 60)).toEqual([{ start: 540, end: 1320 }]);
+    expect(suggestMeetings(once, [], 60, "2027-01-04", 0)[0]).toEqual({ date: "2027-01-04", start: "20:00", end: "21:00" });
+    expect(suggestMeetings(once, [], 60, "2027-01-11", 0)[0]).toEqual({ date: "2027-01-11", start: "09:00", end: "10:00" });
+  });
+});
